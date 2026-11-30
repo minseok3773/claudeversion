@@ -74,6 +74,7 @@ function buildPage(html){
  h=h.replace(/<link rel="manifest"[^>]*>\s*/i,'').replace(/<link rel="(?:icon|apple-touch-icon)"[^>]*>\s*/gi,'').replace(/<meta name="theme-color"[^>]*>\s*/i,'');
  h=h.replace(/<a class="btn small primary" href="\.\/"[^>]*>[\s\S]*?<\/a>\s*/,'');
  h=h.replace(/(href|src)="([^"?]+)\?v=[^"]*"/g,'$1="$2"');
+ h=h.replace(/<link rel="stylesheet" href="fonts\/[^"]*">\s*/,'');
  h=h.replace(/<\/head>/i,HOST_CSS+'\n</head>');
  h=h.replace(/<script src="hwp-paste\.js"/,'<script src="claude-host.js" defer></script>\n<script src="hwp-paste.js"');
  h=h.replace(/<script src=/g,'<script charset="utf-8" src='); // 스크립트 글자(한글)가 깨지지 않게
@@ -97,7 +98,7 @@ function main(){
  new Function(r.code); // 문법 확인
  fs.writeFileSync(path.join(OUT,'app.js'),r.code);
  for(const f of ['claude-host.js','hwp-paste.js','doctor-letter.js','pro-knowledge.js','document-check.js','theme.css'])copy(path.join(ROOT,f),path.join(OUT,f));
- copyDir(path.join(ROOT,'fonts'),path.join(OUT,'fonts'));
+ // 글꼴(Pretendard 92개 파일)은 싣지 않고 컴퓨터 글꼴(맑은 고딕 등)을 쓴다 — 아티팩트 파일 수를 줄임.
  fs.writeFileSync(path.join(OUT,'index.html'),buildPage(fs.readFileSync(path.join(ROOT,'forms.html'),'utf8')));
  const files=[];(function ls(d){for(const e of fs.readdirSync(d,{withFileTypes:true})){const p=path.join(d,e.name);if(e.isDirectory())ls(p);else files.push(path.relative(OUT,p))}})(OUT);
  fs.writeFileSync(path.join(OUT,'files.json'),JSON.stringify(files.filter(f=>f!=='index.html'&&f!=='files.json').sort(),null,1));
