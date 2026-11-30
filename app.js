@@ -1,6 +1,10 @@
 'use strict';
 // v2.1: 기록 관리는 서버 없이 동작. AI는 사용자가 동의한 경우에만 라이브러리·모델을 외부에서 내려받음.
 const KEY='sehuim_rehab_offline_v1';
+// v3.28.0 Claude판: claude.ai 아티팩트로 열면 claude-host.js가 window.RehabHost를 만든다. 없으면(Vercel 사이트) 예전 그대로.
+const HOST=(typeof window!=='undefined'&&window.RehabHost&&window.RehabHost.kind==='claude')?window.RehabHost:null;
+const uiConfirm=msg=>(typeof window!=='undefined'&&typeof window.uiConfirm==='function')?window.uiConfirm(msg):Promise.resolve(confirm(msg));
+const AI_NAME=HOST?'Claude':'Gemini';
 const APP_RELEASE='3.24.1-design-blue';
 const $=(s,root=document)=>root.querySelector(s);
 const escapeHtml=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -474,7 +478,7 @@ const fromB64=b=>Uint8Array.from(atob(b),c=>c.charCodeAt(0));
 async function deriveKey(pw,salt,iter){const base=await crypto.subtle.importKey('raw',new TextEncoder().encode(pw),'PBKDF2',false,['deriveKey']);return crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:iter,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,['encrypt','decrypt'])}
 async function encryptBackup(obj,pw){const salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12)),iter=250000;const key=await deriveKey(pw,salt,iter);const ct=await crypto.subtle.encrypt({name:'AES-GCM',iv},key,new TextEncoder().encode(JSON.stringify(obj)));return{format:'rehab-enc',version:1,kdf:'PBKDF2-SHA256',iter,salt:toB64(salt),iv:toB64(iv),data:toB64(new Uint8Array(ct))}}
 async function decryptBackup(env,pw){let salt,iv,data;try{salt=fromB64(String(env.salt));iv=fromB64(String(env.iv));data=fromB64(String(env.data))}catch{throw Error('암호화 백업 파일이 손상되었습니다(인코딩 오류).')}const iter=Number(env.iter);if(!Number.isInteger(iter)||iter<100000||iter>5000000)throw Error('암호화 백업 파일의 설정값이 올바르지 않습니다.');const key=await deriveKey(pw,salt,iter);try{const pt=await crypto.subtle.decrypt({name:'AES-GCM',iv},key,data);return JSON.parse(new TextDecoder().decode(pt))}catch{throw Error('비밀번호가 맞지 않거나 파일이 손상되었습니다.')}}
-function saveBlob(blob,name){const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1500)}
+function saveBlob(blob,name){if(HOST)return HOST.save(blob,name);const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1500)}
 const today=()=>todayStr();
 function exportPayload(){return{version:2,format:'rehab-standalone',schemaVersion:5,appRelease:APP_RELEASE,writerProfiles:state.writerProfiles,writerId:state.writerId,exportedAt:new Date().toISOString(),members:state.members,references:state.references,activityDict:state.activityDict,refInAI:state.refInAI===true,refAuto60:true,webSearch:state.webSearch===true,webAuto66:true,piiGlobal:state.piiGlobal||''}}
 function confirmPiiForExport(){if(!SHOW_WARNINGS)return true;const pii=[...state.members.flatMap(m=>piiScan(m).map(x=>`[${m.label}] ${x}`)),...piiScanShared()];return !pii.length||confirm('개인식별정보로 보이는 항목이 있습니다:\n'+pii.slice(0,6).join('\n')+'\n\n그래도 내보내시겠습니까?')}
@@ -3096,7 +3100,9 @@ function blocksToTxt(blocks){const out=[];for(const b of blocks){if(b.type==='ti
 function rtfEscape(value){const s=String(value??'');let r='';for(let i=0;i<s.length;i++){const u=s.charCodeAt(i),ch=s[i];if(ch==='\\'||ch==='{'||ch==='}')r+='\\'+ch;else if(ch==='\n')r+='\\line ';else if(ch==='\r'){}else if(ch==='\t')r+='\\tab ';else if(u<32){}else if(u>127)r+='\\u'+(u>32767?u-65536:u)+'?';else r+=ch}return r}
 function rtfTable(headers,rows){const columns=headers.length,usable=10100;const cellDef=(n,header)=>{let s='\\clbrdrt\\brdrs\\brdrw7\\clbrdrl\\brdrs\\brdrw7\\clbrdrb\\brdrs\\brdrw7\\clbrdrr\\brdrs\\brdrw7';if(header)s+='\\clcbpat1';return s+'\\cellx'+Math.round(usable*(n+1)/columns)};function row(values,header){let o='\\trowd\\trgaph75\\trleft0'+headers.map((_,i)=>cellDef(i,header)).join('')+'\n';values.forEach(v=>{o+='\\pard\\intbl\\f0\\fs18 '+(header?'\\b ':'')+rtfEscape(v||' ')+(header?'\\b0 ':'')+'\\cell\n'});return o+'\\row\n'}return row(headers,true)+rows.map(r=>row(r,false)).join('')+'\\pard\\sa100\\par\n'}
 function blocksToRtf(blocks){let rtf='{\\rtf1\\ansi\\ansicpg1252\\uc1\\deff0{\\fonttbl{\\f0\\fnil Malgun Gothic;}}{\\colortbl;\\red246\\green225\\blue183;}\\paperw11906\\paperh16838\\margl900\\margr900\\margt1050\\margb1050\n';for(const b of blocks){if(b.type==='title')rtf+='\\pard\\qc\\b\\fs30\\sa250 '+rtfEscape(b.text)+'\\b0\\par\n';else if(b.type==='heading')rtf+='\\pard\\ql\\b\\fs22\\sb160\\sa110 '+rtfEscape(b.text)+'\\b0\\par\n';else if(b.type==='paragraph')rtf+='\\pard\\ql\\fs19\\sa100 '+rtfEscape(b.text)+'\\par\n';else if(b.type==='table')rtf+=rtfTable(b.headers,b.rows)}return rtf+'}'}
-function saveDocument(m,which,format){if(!guardOutput(m,which))return;const blocks=buildDocument(m,which);const txt=format==='txt';const contents=txt?'\ufeff'+blocksToTxt(blocks):blocksToRtf(blocks);saveBlob(new Blob([contents],{type:txt?'text/plain;charset=utf-8':'application/rtf'}),(which==='plan'?'재활계획서':'재활평가서')+'_'+today()+(txt?'.txt':'.rtf'))}
+function saveDocument(m,which,format){if(!guardOutput(m,which))return;const blocks=buildDocument(m,which);const txt=format==='txt';if(HOST&&!txt){const t=(which==='plan'?'재활계획서':'재활평가서')+'_'+today();saveBlob(new Blob([blocksToHtml(blocks,t)],{type:'text/html'}),t+'.html');return}const contents=txt?'\ufeff'+blocksToTxt(blocks):blocksToRtf(blocks);saveBlob(new Blob([contents],{type:txt?'text/plain;charset=utf-8':'application/rtf'}),(which==='plan'?'재활계획서':'재활평가서')+'_'+today()+(txt?'.txt':'.rtf'))}
+// v3.28.0 Claude판: Claude 화면에서는 .rtf를 내려받을 수 없어, 워드·한글에서 열 수 있는 .html로 받는다.
+function blocksToHtml(blocks,title){const e=escapeHtml;let h=`<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>${e(title)}</title><style>body{font-family:'Malgun Gothic','맑은 고딕',sans-serif;font-size:11pt;line-height:1.6;margin:18mm}h1{text-align:center;font-size:16pt}h2{font-size:12pt;margin:14px 0 4px}p{white-space:pre-wrap;margin:0 0 8px}table{border-collapse:collapse;width:100%;margin:6px 0 10px}th,td{border:1px solid #444;padding:4px 6px;vertical-align:top;white-space:pre-wrap}th{background:#f6e1b7}</style></head><body>`;for(const b of blocks){if(b.type==='title')h+=`<h1>${e(b.text)}</h1>`;else if(b.type==='heading')h+=`<h2>${e(b.text)}</h2>`;else if(b.type==='paragraph')h+=`<p>${e(b.text)}</p>`;else if(b.type==='table')h+=`<table><tr>${b.headers.map(x=>`<th>${e(x)}</th>`).join('')}</tr>${b.rows.map(r=>`<tr>${r.map(x=>`<td>${e(x)}</td>`).join('')}</tr>`).join('')}</table>`}return h+'</body></html>'}
 
 // ---------- v3.21.27: 메모장(.txt)으로 내려받아 고친 문서를 다시 올리면 각 칸에 반영 ----------
 // 내려받을 때와 같은 형식(제목·구분선·[번호]·'항목: 내용')을 읽는다. 바뀐 칸만 반영하고, 고정된 장기목표·장점/약점은 건드리지 않는다.
@@ -3425,7 +3431,7 @@ case 'doctor-rule':ruleDoctorLetter(m);break;
 case 'doctor-undo':if(doctorUndo&&doctorUndo.memberId===m.id&&confirm('초안을 넣기 전의 주치의편지로 되돌릴까요?')){m.doctorLetter=DoctorLetter.normalize(doctorUndo.letter);doctorUndo=null;persist();paint()}break;
 case 'doctor-diagnosis-fill':{if(!doctorReady())break;const d=DoctorLetter.normalize(m.doctorLetter);const v=normPsy(m.psychiatricConditions).join(', ');if(!v||clean(d.diagnosis))break;d.diagnosis=v.slice(0,1800);m.doctorLetter=d;persist();paint();break}
 case 'doctor-save':{persist();const saved=flushPersist();paint();alert(!state.save?'이 브라우저 저장이 꺼져 있습니다. 암호화 백업을 받거나 저장을 켜 주세요.':saved?'주치의편지를 저장했습니다.':'저장을 확인하지 못했습니다. 암호화 백업을 받아 주세요.');break}
-case 'doctor-print':window.print();break;
+case 'doctor-print':if(HOST)HOST.printFile('주치의편지_'+today());else window.print();break;
 case 'doctor-history-add':{if(!doctorReady())break;const title=clean(document.getElementById('doctorHistoryTitle')?.value||'').slice(0,100),body=clean(document.getElementById('doctorHistoryBody')?.value||'');
  if(!body){alert('과거 주치의편지 본문을 붙여 넣어 주세요.');break}if(body.length>DoctorLetter.MAX_HISTORY_TEXT){alert('본문은 '+DoctorLetter.MAX_HISTORY_TEXT.toLocaleString()+'자까지입니다.');break}
  m.doctorHistory=m.doctorHistory||[];if(m.doctorHistory.length>=DoctorLetter.MAX_HISTORY){alert('회원마다 과거 주치의편지는 '+DoctorLetter.MAX_HISTORY+'건까지 보관합니다.');break}
@@ -3450,7 +3456,7 @@ case 'legacy-style-candidate':{const doc=(m.legacyDocs||[]).find(x=>x.id===b.dat
  else alert(out.status==='unchanged'?'같은 문서로 만든 문체 후보가 이미 있습니다. 기존 승인 상태를 그대로 둡니다.':'문체 특징을 확인하기에 내용이 부족합니다. 과거 문서 내용을 더 입력해 주세요.');break}
 case 'legacy-save':saveLegacy(m);break;
 case 'legacy-edit':{const x=(m.legacyDocs||[]).find(d=>d.id===b.dataset.id);if(!x)break;legacyDraftMemberId=m.id;legacyDraft={...x,entryMode:x.entryMode||'plain',structured:x.entryMode==='structured'&&x.structured?JSON.parse(JSON.stringify(x.structured)):{plan:emptyPlan(),evaluation:{...emptyEvaluation(),goals:[emptyEvalGoal()]}}};paint();$('#content [data-legacy-field="title"]')?.focus();break}
-case 'legacy-toggle':{const x=(m.legacyDocs||[]).find(d=>d.id===b.dataset.id);if(!x)break;if(!x.useAI&&!confirm('이 과거 문서의 일부가 향후 AI 자동작성 시 외부 Gemini로 전송될 수 있습니다. AI 참고에 포함하시겠습니까?'))break;x.useAI=!x.useAI;if(legacyDraftMemberId===m.id&&legacyDraft?.id===x.id)legacyDraft.useAI=x.useAI;persist();paint();break}
+case 'legacy-toggle':{const x=(m.legacyDocs||[]).find(d=>d.id===b.dataset.id);if(!x)break;if(!x.useAI&&!confirm('이 과거 문서의 일부가 향후 AI 자동작성 시 외부 '+AI_NAME+'로 전송될 수 있습니다. AI 참고에 포함하시겠습니까?'))break;x.useAI=!x.useAI;if(legacyDraftMemberId===m.id&&legacyDraft?.id===x.id)legacyDraft.useAI=x.useAI;persist();paint();break}
 case 'legacy-remove':{const x=(m.legacyDocs||[]).find(d=>d.id===b.dataset.id);if(!x||!confirm('이 과거 문서를 삭제하시겠습니까? 삭제 후에는 백업이 없으면 복원할 수 없습니다.'))break;m.legacyDocs=m.legacyDocs.filter(d=>d.id!==x.id);excludeDeletedLegacyStyle(m,x.id);if(legacyDraft?.id===x.id)legacyDraft=emptyLegacyDraft();persist();paint();break}
 
 case 'writer-add':{
@@ -3563,7 +3569,7 @@ case 'download-rtf':saveDocument(m,state.view==='plan'?'plan':'evaluation','rtf'
 case 'download-txt':saveDocument(m,state.view==='plan'?'plan':'evaluation','txt');break;
 case 'upload-txt':{const inp=document.createElement('input');inp.type='file';inp.accept='.txt,text/plain';inp.style.display='none';inp.addEventListener('change',()=>{const f=inp.files?.[0];inp.remove();if(f)importDocTxtFile(f)});document.body.appendChild(inp);inp.click();break}
 case 'undo-txt':{const u=txtImportUndo;if(!u||u.memberId!==m.id)break;const name=u.kind==='plan'?'재활계획서':'재활평가서';if(!confirm(`메모장 수정본을 올리기 전의 ${name}로 되돌릴까요?`))break;if(u.kind==='plan'){m.plan=normPlan(u.doc);syncDraftEvaluationFromPlan(m)}else m.evaluation=normEvaluation(u.doc);txtImportUndo=null;persist();paint();document.querySelectorAll('.doc-save-status').forEach(x=>{x.textContent=name+'를 올리기 전 상태로 되돌렸습니다.';x.className='doc-save-status ok'});break}
-case 'print':if(guardOutput(m,state.view==='plan'?'plan':'evaluation'))window.print();break;
+case 'print':if(guardOutput(m,state.view==='plan'?'plan':'evaluation')){if(HOST)HOST.printFile((state.view==='plan'?'재활계획서':'재활평가서')+'_'+today());else window.print()}break;
 case 'export':await downloadJson();break;
 case 'export-enc':await downloadEncrypted();break;
 case 'import':$('#fileJson').click();break;
@@ -3583,27 +3589,28 @@ function accumulateAiUsage(u){if(!u||!Number.isFinite(Number(u.total)))return;ai
 document.addEventListener('toggle',ev=>{if(ev.target?.id==='aiAdvanced')aiAdvancedOpen=ev.target.open},true);
 // 온라인 AI는 이 사이트의 서버를 통해서만 호출한다. 브라우저에는 API 키를 저장하지 않는다.
 const IS_MANAGED_ONLINE=true;
-const AI_PROVIDERS={managed:{name:'Gemini AI',base:'/api',kind:'hosted',ctx:60000,out:6000},claude:{name:'Claude(claude.ai)',base:'',kind:'manual',ctx:1000000,out:16000}};
+const AI_PROVIDERS={host:{name:'Claude(로그인한 내 계정)',base:'',kind:'host',ctx:80000,out:32000},managed:{name:'Gemini AI',base:'/api',kind:'hosted',ctx:60000,out:6000},claude:{name:'Claude(claude.ai)',base:'',kind:'manual',ctx:1000000,out:16000}};
 // v3.22.0: ‘Claude로 작성’ — 담당자의 Claude 구독(claude.ai)으로 쓴다. 프로그램이 상담일지 전문을 담은 요청문을 만들어 복사해 주고,
 // 담당자가 claude.ai에 붙여 넣어 받은 답(JSON)을 다시 붙여 넣으면 기존 Gemini와 같은 과정으로 칸에 채운다. API 키·요금이 필요 없다.
-let aiEngine=(()=>{try{return localStorage.getItem('rehab_ai_engine_v1')==='claude'?'claude':'gemini'}catch{return 'gemini'}})();
+let aiEngine=HOST?'gemini':(()=>{try{return localStorage.getItem('rehab_ai_engine_v1')==='claude'?'claude':'gemini'}catch{return 'gemini'}})();
 // v3.23.8: Gemini도 Claude와 같은 요청문 1회로 작성(기본). 끄면 예전처럼 단계별로 여러 번 보낸다.
-let geminiOneShot=(()=>{try{return localStorage.getItem('rehab_gemini_oneshot_v1')!=='off'}catch{return true}})();
-function setGeminiOneShot(v){geminiOneShot=!!v;try{localStorage.setItem('rehab_gemini_oneshot_v1',v?'on':'off')}catch{}}
-function setAiEngine(v){aiEngine=v==='claude'?'claude':'gemini';try{localStorage.setItem('rehab_ai_engine_v1',aiEngine)}catch{}}
+let geminiOneShot=HOST?true:(()=>{try{return localStorage.getItem('rehab_gemini_oneshot_v1')!=='off'}catch{return true}})();
+function setGeminiOneShot(v){if(HOST)return;geminiOneShot=!!v;try{localStorage.setItem('rehab_gemini_oneshot_v1',v?'on':'off')}catch{}}
+function setAiEngine(v){if(HOST)return;aiEngine=v==='claude'?'claude':'gemini';try{localStorage.setItem('rehab_ai_engine_v1',aiEngine)}catch{}}
 const CLAUDE_CONN={id:'claude-manual',provider:'claude',model:'claude.ai',key:'',base:'',ctx:1000000};
-function normConn(c){return {id:'hosted',provider:'managed',model:'server-managed',key:'',base:'/api',ctx:60000}}
+function normConn(c){if(HOST)return {id:'host',provider:'host',model:'claude',key:'',base:'',ctx:80000};return {id:'hosted',provider:'managed',model:'server-managed',key:'',base:'/api',ctx:60000}}
 // 이전 버전의 AI 계정 설정은 이 버전에서 사용하지 않는다. 기존에 저장된 키 흔적을 제거한다.
 try{localStorage.removeItem('sehuim_rehab_ai_conn_v1')}catch{}
 let aiConns=[normConn({})];
 function saveConns(){}
-const connReady=c=>c.provider==='managed';
+const connReady=c=>c.provider==='managed'||c.provider==='host';
 // v3.23.8: Gemini도 Claude와 같은 한 번 요청문을 쓰므로, 요청문을 모으고(capture) 답을 나눠 넣는(replay) 동안은 같은 경로를 탄다.
 const readyConns=()=>(aiEngine==='claude'||claudeBatch)?[CLAUDE_CONN]:aiConns;
-const connLabel=c=>c?.provider==='claude'?'Claude(claude.ai)':'Gemini AI';
+const connLabel=c=>c?.provider==='claude'?'Claude(claude.ai)':c?.provider==='host'?'Claude(로그인한 내 계정)':'Gemini AI';
 const aiModelLists={};
 let institutionAuthOk=false;
 async function ensureInstitutionSession(){
+ if(HOST)throw Error('Claude판에는 기관 서버(전문자료 검색)가 없어 내장 요약으로 작성합니다.');
  if(institutionAuthOk)return;
  let resp;
  try{resp=await fetch('/api/status',{credentials:'same-origin',cache:'no-store'})}
@@ -3626,7 +3633,7 @@ let aiDiag={busy:false,at:0,steps:[],summary:''};
 const AI_DIAG_NAMES={server:'① 사이트 서버 설정',auth:'② 기관 접속 인증',gemini:'③ Gemini 응답',research:'④ 최신 전문자료 찾기'};
 const AI_DIAG_LABEL={ok:'정상',fail:'안 됨',warn:'대신 됨',skip:'건너뜀',wait:'확인 중…'};
 const diagTime=v=>{const d=new Date(v||Date.now());return `${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`};
-function aiDiagBoxHtml(){const busy=aiDiag.busy;
+function aiDiagBoxHtml(){if(HOST)return '';const busy=aiDiag.busy;
  const list=aiDiag.steps.length?`<ol class="ai-diag-list">${aiDiag.steps.map(s=>`<li class="diag-${s.state}"><b>${escapeHtml(AI_DIAG_NAMES[s.key])}</b> <span class="diag-state">${AI_DIAG_LABEL[s.state]}</span>${s.text?`<br><span class="diag-text">${escapeHtml(s.text)}</span>`:''}</li>`).join('')}</ol>`:'';
  const sum=!busy&&aiDiag.summary?`<p class="diag-summary"><b>${escapeHtml(aiDiag.summary)}</b> <span class="muted">(${escapeHtml(diagTime(aiDiag.at))} 확인)</span></p>`:'';
  return `<div class="ai-diag noprint" id="aiDiagBox"><div class="toolbar"><button type="button" class="btn small" data-act="ai-diagnose"${busy||aiWorking?' disabled':''}>${busy?'진단 중…':aiDiag.steps.length?'다시 진단':'Gemini 연결 진단'}</button><span class="muted">AI 작성이 안 될 때 어느 단계에서 막혔는지 확인합니다. 회원 정보는 보내지 않고 짧은 확인 문장만 보냅니다(Gemini 사용량 1회).</span></div>${list}${sum}</div>`}
@@ -3666,7 +3673,7 @@ async function runAiDiagnosis(){if(aiDiag.busy||aiWorking)return;
   aiDiag.summary=bad?`${AI_DIAG_NAMES[bad.key]} 단계에서 막혔습니다. 위 안내대로 확인한 뒤 다시 진단해 보세요.`:'AI 자동작성을 쓸 수 있는 상태입니다.'+(noWeb?' (최신 전문자료 찾기는 안 되어 내장 요약으로 작성합니다)':'');
   aiDiag.busy=false;aiDiag.at=Date.now();paint()}}
 function aiPage(m){const sel=noteSelection(m);const busy=aiWorking;const hasOld=hasEvaluablePlan(m);const shared=sharedLegacyDocuments().length;const pref=practiceModelPreference(m.modelPreference);
- return `<h2>AI 재활계획·평가 자동작성 — ${aiEngine==='claude'?'Claude':'Gemini'}</h2>${aiEngineBoxHtml(busy)}<div class="info"><b>작성자 ${escapeHtml(writer().name)}의 모든 회원에 개인 문체와 과거 문서 공통 작성기준 적용</b> · 공통 적용 과거 문서 ${shared}건 · 승인된 학습자료: 계획서 ${writerLearningRecords('plan').length}건(원본 회원 ${writerLearningSourceCount('plan')}명) / 평가서 ${writerLearningRecords('evaluation').length}건(원본 회원 ${writerLearningSourceCount('evaluation')}명). 승인된 자료에서는 문체·작성 방식만 가져오며 다른 회원의 진술·증상·활동·실적은 가져오지 않습니다. 작성자 프로필은 로그인 기능이 아닙니다.</div>
+ return `<h2>AI 재활계획·평가 자동작성 — ${HOST||aiEngine==='claude'?'Claude':'Gemini'}</h2>${aiEngineBoxHtml(busy)}<div class="info"><b>작성자 ${escapeHtml(writer().name)}의 모든 회원에 개인 문체와 과거 문서 공통 작성기준 적용</b> · 공통 적용 과거 문서 ${shared}건 · 승인된 학습자료: 계획서 ${writerLearningRecords('plan').length}건(원본 회원 ${writerLearningSourceCount('plan')}명) / 평가서 ${writerLearningRecords('evaluation').length}건(원본 회원 ${writerLearningSourceCount('evaluation')}명). 승인된 자료에서는 문체·작성 방식만 가져오며 다른 회원의 진술·증상·활동·실적은 가져오지 않습니다. 작성자 프로필은 로그인 기능이 아닙니다.</div>
  <div class="grid"><div class="stat"><span>선택 회원</span><strong>${escapeHtml(m.label)}</strong></div><div class="stat"><span>체크 / 실제 분석 상담기록</span><strong class="count">${sel.chosen} / ${sel.used.length}건</strong></div></div>
  <p class="muted"><b>이번 AI 작성에 쓰는 상담일지 — ${escapeHtml(m.label)}:</b> ${sel.used.length?sel.used.slice(0,8).map(({n,i})=>escapeHtml((i+1)+'. '+(n.date||'날짜 미입력')+' / '+(clean(n.topic||n.title)||'제목 미입력'))).join(' · ')+(sel.used.length>8?' 외 '+(sel.used.length-8)+'건':''):'없음 (상담일지 목록에서 체크해 주세요)'}</p>
  <p class="muted">정신과적 진단·증상: <b>${escapeHtml(normPsy(m.psychiatricConditions).join(' · ')||'입력 안 함')}</b>${normPsy(m.psychiatricConditions).length?' — 배경 정보로만 쓰고, 분류에 맞는 공개 지침(NICE·WHO) 요약을 함께 참고합니다':' — ‘상담일지 관리’에서 고를 수 있습니다'}.</p>
@@ -3731,6 +3738,8 @@ async function aiFetch(c,path,body,method='POST'){
  if(!res.ok){const msg=str(data?.error?.message||data?.message||data?.[0]?.error?.message||text).slice(0,300);const err=Error(`HTTP ${res.status} ${msg}`);err.status=res.status;err.limitKind=str(data?.error?.limitKind);err.apiErrorCode=str(data?.error?.code).slice(0,40);err.providerStatus=Number(data?.error?.providerStatus)||0;err.retryAfter=Number(res.headers.get('retry-after'))||0;throw err}
  return data;
 }
+// v3.28.0 Claude판: 화면 안 Claude 부르기에는 system 칸이 없어 지침과 요청을 한 글로 합친다.
+function claudePromptLike(system,prompt){return clean(system)?`[작성 지침]\n${system}\n\n[요청]\n${prompt}`:String(prompt||'')}
 // v3.24.0: 가린 뒤에도 이름처럼 보이는 말이 남아 있으면 보내기 전에 보여 주고 확인을 받는다(한 번 확인한 말은 다시 묻지 않음).
 const piiConfirmed=new Set();
 function piiSendCheck(prompt){const left=piiLeftovers(prompt).filter(x=>!piiConfirmed.has(x));if(!left.length)return;
@@ -3741,8 +3750,17 @@ async function aiCallConn(c,system,prompt,maxTokens,{json=true}={}){
  const p=AI_PROVIDERS[c.provider];
  if(p.kind==='manual'){const kind=claudeStepKind(prompt);
   if(claudeBatch?.mode==='capture'){if(!claudeBatch.steps.some(x=>x.kind===kind)||kind!=='goals')claudeBatch.steps.push({kind,prompt,no:claudeBatch.steps.length+1});return{text:JSON.stringify(claudeStubAnswer(kind,prompt)),truncated:false}}
-  if(claudeBatch?.mode==='replay'){const a=claudeBatchTake(kind,prompt);if(a)return{text:JSON.stringify(a),truncated:false};if(claudeBatch.via==='gemini'){const err=Error('Gemini의 한 번 답에 이 단계가 없어 추가 요청을 하지 않았습니다.');err.status=400;throw err}if(claudeBatch.steps.some(x=>x.used&&x.kind===kind)){const err=Error('한 번에 받은 답으로 진행합니다(추가 요청 생략).');err.status=400;throw err}}
+  if(claudeBatch?.mode==='replay'){const a=claudeBatchTake(kind,prompt);if(a)return{text:JSON.stringify(a),truncated:false};if(claudeBatch.via==='gemini'){const err=Error(AI_NAME+'의 한 번 답에 이 단계가 없어 추가 요청을 하지 않았습니다.');err.status=400;throw err}if(claudeBatch.steps.some(x=>x.used&&x.kind===kind)){const err=Error('한 번에 받은 답으로 진행합니다(추가 요청 생략).');err.status=400;throw err}}
   piiSendCheck(prompt);return claudeManualExchange(system,prompt,{json});}
+ if(p.kind==='host'){
+  piiSendCheck(prompt);
+  const full=claudePromptLike(system,prompt);
+  if(HOST.bytes(full)>HOST.maxBytes()){const err=Error('보낼 글이 Claude 한 번 요청 한도보다 깁니다. 체크한 상담일지를 줄여 다시 시도해 주세요.');err.status=413;throw err}
+  const big=maxTokens>=16000||full.length>40000;const t0=Date.now();
+  const r=await HOST.ask(full,{signal:aiAbort?.signal,big,onText:big?(t=>{try{setAIProgress(`Claude가 답을 쓰는 중… (${t.length.toLocaleString()}자, ${Math.round((Date.now()-t0)/1000)}초)`,40)}catch{}}):undefined});
+  aiUsage.calls++;aiServerModel='';if(aiCancel)throw Error(CANCEL_MSG);
+  return {text:r.text,truncated:r.truncated};
+ }
  if(p.kind==='hosted'){
   piiSendCheck(prompt);await ensureInstitutionSession();
   let data;
@@ -3846,10 +3864,11 @@ function showClaudeReopen(on){claudeReopenOn=!!on;document.querySelectorAll('.cl
  const box=$('#aiProgress');if(box)box.insertAdjacentHTML('beforeend',CLAUDE_REOPEN_HTML)}
 document.addEventListener('click',ev=>{if(!ev.target.closest?.('.claude-reopen'))return;const d=document.getElementById('claudeDlg');if(d&&!d.open){showClaudeReopen(false);d.showModal()}});
 function aiEngineBoxHtml(busy){
+ if(HOST)return `<div class="field" style="margin:12px 0"><b>작성 AI: Claude(로그인한 내 계정)</b><p class="muted">이 화면은 Claude 안에서 열려 있어, 지금 로그인한 Claude 계정의 사용량으로 바로 작성합니다. API 키나 복사·붙여넣기가 필요 없습니다. 처음 한 번은 Claude 사용 허락 창이 뜹니다. 회원 이름 등은 보내기 전에 가명으로 바꿉니다.</p></div>`;
  return `<div class="field" style="margin:12px 0"><b>작성 AI 선택</b><div class="toolbar" style="margin-top:6px"><label style="display:inline-flex;gap:6px;align-items:center"><input type="radio" name="aiEngine" value="claude" ${aiEngine==='claude'?'checked':''} ${busy?'disabled':''}> Claude로 작성(claude.ai 구독 · 복사·붙여넣기)</label><label style="display:inline-flex;gap:6px;align-items:center"><input type="radio" name="aiEngine" value="gemini" ${aiEngine==='gemini'?'checked':''} ${busy?'disabled':''}> Gemini 자동(무료 API)</label></div>
  <p class="muted">${aiEngine==='claude'?'Claude로 작성: 체크한 상담일지를 <b>자르지 않고 전문</b>으로 넣은 요청문을 만듭니다. 요청문을 claude.ai에 붙여 넣고, Claude 답을 다시 붙여 넣으면 양식 칸에 채워집니다. 계획서·평가서를 함께 써도 <b>한 번만</b> 주고받으면 나머지는 자동으로 진행됩니다. Claude Pro 구독으로 쓰므로 API 요금이 들지 않습니다.':(geminiOneShot?'Gemini 자동: 기관 서버의 무료 Gemini API에 <b>Claude와 똑같은 요청문</b>(체크한 상담일지 전문, 계획서·평가서 한 번에)을 한 번 보내고, 받은 답으로 양식 칸을 채웁니다. 답이 길어 2~4분 걸릴 수 있습니다.':'Gemini 자동(단계별): 욕구·목표·평가를 따로따로 여러 번 보냅니다. 상담일지가 길면 일부 문장만 발췌될 수 있습니다.')}</p>${aiEngine==='claude'?'':`<label class="muted" style="display:inline-flex;gap:6px;align-items:center"><input type="checkbox" id="geminiOneShot" ${geminiOneShot?'checked':''} ${busy?'disabled':''}> Claude와 같은 요청문 1회로 보내기(권장)</label>`}</div>`}
 document.addEventListener('change',ev=>{if(aiWorking)return;if(ev.target?.id==='geminiOneShot'){setGeminiOneShot(ev.target.checked);paint();return}if(ev.target?.name!=='aiEngine')return;setAiEngine(ev.target.value);paint()});
-function connErrorText(e){const s=e?.status;
+function connErrorText(e){const s=e?.status;if(HOST&&e?.hostCode!==undefined)return aiErrorMessage(e);
  // 서버가 알려 준 원인(예: Gemini API 키 권한, 모델 접근 불가)이 있으면 그대로 보여 준다.
  const srvMsg=aiErrorMessage(e).replace(/^HTTP \d+\s*/,'').trim();
  if(s===401||s===403)return srvMsg&&!/접속 인증|^\d*$|Unauthorized|Forbidden/i.test(srvMsg)?srvMsg:'기관 접속 인증이 만료되었거나 권한이 없습니다';
@@ -4593,7 +4612,7 @@ async function runLocalAI(mode){
   if(mode==='plan-eval'&&noteSelection(m0).used.length&&hasEvaluablePlan(m0)&&confirm('현재 재활계획서에 단기목표가 있습니다.\n\n실무 순서대로 ① 지금 계획서의 목표를 체크한 상담일지로 먼저 평가하고 ② 그 평가 결과로 다음 계획서를 쓸까요?\n\n확인: 평가 먼저, 그다음 계획서(권장)\n취소: 지금처럼 새 계획서를 쓰고 그 계획서로 평가'))mode='both';
   // v3.24.0: 평가기간이 비어 있으면 상담일지 날짜로 정해져 6개월 목표를 짧은 기간으로 판정하게 된다.
   if(mode!=='plan'&&noteSelection(m0).used.length&&(!m0.periodStart||!m0.periodEnd)&&!confirm('평가기간(시작·종료)이 비어 있습니다.\n그대로 쓰면 체크한 상담일지의 첫 날짜~마지막 날짜를 평가기간으로 보고, 6개월 기준 목표를 그 짧은 기간의 기록으로 판정합니다.\n\n평가기간을 먼저 입력하려면 ‘취소’를 누르세요. 그대로 쓰려면 ‘확인’을 누르세요.'))return}
- const gem=aiEngine!=='claude'&&geminiOneShot?aiConns.find(c=>connReady(c)&&AI_PROVIDERS[c.provider]?.kind==='hosted'):null;
+ const gem=aiEngine!=='claude'&&geminiOneShot?aiConns.find(c=>connReady(c)&&['hosted','host'].includes(AI_PROVIDERS[c.provider]?.kind)):null;
  if(aiEngine!=='claude'&&!gem)return runLocalAICore(mode);
  const m=member();
  claudeBatch={mode:'capture',steps:[],evText:''};
@@ -4602,13 +4621,21 @@ async function runLocalAI(mode){
  if(cap.failed||!cap.steps.length)return; // 확인 단계에서 멈췄거나 이미 오류를 보여 줌
  if(!cap.done){return}
  try{cap.evText=maskPII(collectEvidence(m,'assessment',1e9).text,m.label)}catch{}
- const {prompt}=claudeBatchPrompt(cap.steps,cap.evText);
+ let {prompt}=claudeBatchPrompt(cap.steps,cap.evText);
+ // v3.28.0 Claude판: 화면 안 Claude 한 번 요청은 약 25만 바이트(한글 약 8만 자)까지다. 넘으면 상담일지 부분만 줄인다(오래된 기록·덜 관련된 문장부터).
+ if(HOST&&gem&&cap.evText){const whole=()=>claudePromptLike(GEMINI_BATCH_SYS,claudePromptText(AI_SYSTEM,prompt,{json:true}));const over=HOST.bytes(whole())-HOST.maxBytes();
+  if(over>0){const keepBytes=HOST.bytes(cap.evText)-over-2000;const budget=Math.floor(keepBytes/3);
+   if(budget<3000){alert('체크한 상담일지와 작성 지침을 합친 글이 Claude 한 번 요청 한도보다 많이 깁니다. 상담일지 체크를 줄여 다시 시도해 주세요.');return}
+   let short='';try{short=maskPII(collectEvidence(m,'assessment',budget).text,m.label)}catch{}
+   if(short){prompt=prompt.split(cap.evText).join(short);
+    if(HOST.bytes(whole())>HOST.maxBytes()){alert('체크한 상담일지가 Claude 한 번 요청 한도보다 깁니다. 상담일지 체크를 줄여 다시 시도해 주세요.');return}
+    if(!await uiConfirm('체크한 상담일지가 Claude 한 번 요청 한도보다 길어, 오래된 기록과 덜 관련된 문장을 줄여서 보냅니다.\n\n확인: 줄여서 보내기\n취소: 상담일지 체크를 직접 줄이기'))return}}}
  aiWorking=true;aiCancel=false;aiRunId++;aiAbort=new AbortController();aiUsage={input:0,output:0,total:0,calls:0};document.body.classList.add('busy');state.view='ai';paint();
- setAIProgress(gem?`Gemini에 Claude와 같은 요청문(${cap.steps.length}단계)을 한 번에 보내 답을 기다리는 중… (길면 2~4분 걸림)`:`Claude에 한 번에 보낼 요청문(${cap.steps.length}단계)을 만들었습니다. Claude 답을 붙여 넣어 주세요.`,10);
+ setAIProgress(gem?(HOST?`Claude(로그인한 내 계정)에 요청문(${cap.steps.length}단계)을 한 번에 보내 답을 기다리는 중… (길면 3~6분 걸림)`:`Gemini에 Claude와 같은 요청문(${cap.steps.length}단계)을 한 번에 보내 답을 기다리는 중… (길면 2~4분 걸림)`):`Claude에 한 번에 보낼 요청문(${cap.steps.length}단계)을 만들었습니다. Claude 답을 붙여 넣어 주세요.`,10);
  let answer,viaLabel='';
  try{if(gem){const r=await aiCallConn(gem,GEMINI_BATCH_SYS,claudePromptText(AI_SYSTEM,prompt,{json:true}),GEMINI_BATCH_OUT);checkCancel();
-   let obj;try{obj=safeJson(r.text)}catch{throw Error(r.truncated?'Gemini 답이 길이 한도에서 잘렸습니다. 체크한 상담일지를 조금 줄여 다시 시도해 주세요.':'Gemini 답이 JSON 형식이 아닙니다. 다시 시도해 주세요.')}
-   const b=claudeBatchCheck(obj,cap.steps);if(typeof b==='string')throw Error('Gemini 답을 단계별로 나누지 못했습니다: '+b.replace(/Claude/g,'Gemini'));answer=b.root;viaLabel=connLabel(gem)+(aiServerModel?` (${aiServerModel})`:'')+' — Claude와 같은 요청문 1회';}
+   let obj;try{obj=safeJson(r.text)}catch{throw Error(r.truncated?AI_NAME+' 답이 길이 한도에서 잘렸습니다. 체크한 상담일지를 조금 줄여 다시 시도해 주세요.':AI_NAME+' 답이 JSON 형식이 아닙니다. 다시 시도해 주세요.')}
+   const b=claudeBatchCheck(obj,cap.steps);if(typeof b==='string')throw Error(AI_NAME+' 답을 단계별로 나누지 못했습니다: '+(HOST?b:b.replace(/Claude/g,'Gemini')));answer=b.root;viaLabel=HOST?connLabel(gem)+' — 요청 1회':connLabel(gem)+(aiServerModel?` (${aiServerModel})`:'')+' — Claude와 같은 요청문 1회';}
   else{const r=await claudeManualExchange(AI_SYSTEM,prompt,{json:true,batch:cap.steps});answer=safeJson(r.text)}}
  catch(e){aiWorking=false;aiAbort=null;document.body.classList.remove('busy');setAIProgress(isCancel(e)?CANCEL_STATUS:'실행 실패: '+aiErrorMessage(e)+' 기존 문서는 그대로입니다.',0);paint();if(gem&&!isCancel(e))alert('작성하지 못했습니다: '+aiErrorMessage(e)+'\n기존 문서는 그대로입니다.');return}
  aiWorking=false;aiAbort=null;document.body.classList.remove('busy');
@@ -4783,6 +4810,7 @@ $('#legacyPdf')?.addEventListener('change',async ev=>{const file=ev.target.files
   if(existing&&!confirm('지금 입력 중인 과거 문서 내용을 PDF 내용으로 바꿀까요? 이미 등록한 과거 문서는 바뀌지 않습니다.'))return;
   legacyPdfMessage='PDF에서 글자를 뽑는 중입니다. 파일 크기에 따라 시간이 걸릴 수 있습니다.';paint();
   const pdf=await pdfBase64FromFile(file);
+  if(HOST)throw Error('Claude판에서는 PDF 글자 뽑기 서버가 없습니다. PDF를 열어 글을 복사한 뒤 ‘본문 붙여넣기’로 넣어 주세요.');
   const response=await fetch('/api/pdf-extract',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json','x-requested-with':'rehab-app'},body:JSON.stringify({pdf})});
   const body=await response.json().catch(()=>({}));
   if(!response.ok)throw Error(String(body.error||'PDF에서 글자를 뽑지 못했습니다.'));

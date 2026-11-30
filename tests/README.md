@@ -16,7 +16,7 @@
 
 ```bash
 npm ci --ignore-scripts
-npm install --no-save --ignore-scripts jsdom@24.1.3
+npm install --no-save --ignore-scripts jsdom@24.1.3 acorn@8.19.0 acorn-walk@8.3.5 magic-string@1.4.5
 npm test                         # 전부
 node tests/run-all.js t66 t64b   # 이름으로 골라서
 ```
@@ -66,6 +66,7 @@ node tests/run-all.js t66 t64b   # 이름으로 골라서
 | `t79a` | v3.26.0 — 간단히 보기: 첫 화면 세 칸(회원·기간/자동 작성/확인하고 양식에 넣기), 단추 하나로 일지 자동 확정·목표 자동 선택·계획서+평가서 한 번 요청(가명 처리), Gemini 자동 전송, 꼭 확인할 곳(위험·근거 없음·숫자 다름)과 맞음/지우기, 자세히 고치기 왕복 |
 | `t81a` | v3.26.2 — Claude 요청문이 상담일지 근거로 가는지: 첫 화면 요청문에 가명 처리한 상담일지 원문(위험 발언 인용 가림), 미술→음주 오분류 없음, 같은 날 일지로 목표 겹치지 않음, 양식 화면 요청문은 상담일지 전문이 맨 앞, 전문자료 검색 25초·건너뛰기 |
 | `t82a` | v3.26.3 — 프로그램이 AI 답을 임의로 바꾸지 않는지: 받침 ㅁ 명사(상담·점검·프로그램)를 ‘~ㄴ다’로 바꾸지 않음, 세부활동 끝맺음 그대로, 대화체는 AI 줄 그대로(위험 말만 뺌), 빈 평가기간은 상담일지 날짜로 채우고 알림 |
+| `t83a` | v3.28.0 — Claude판(claude.ai 아티팩트): 로그인한 Claude 계정으로 한 번 요청(Gemini·서버 안 부름), 가명 처리 유지, confirm 82곳을 화면 안 확인 창으로(취소·확인), 파일 받기·인쇄는 Claude 파일 저장(.rtf 대신 .html), 사용량 한도 안내, 긴 상담일지는 한도 안으로 줄임, Vercel 사이트는 그대로 |
 
 도움 파일: `h.js`(가상 브라우저로 프로그램 열기), `fakeai.js`(가짜 Gemini 답), `fix57.js`·`fix58.js`·`fix64.js`·`hwpfix64.js`(가상 회원·문서 자료),
 `pdfapi.js`(PDF 글자 뽑기 서버 함수 호출), `pdfs/`(가상 내용으로 만든 PDF).
