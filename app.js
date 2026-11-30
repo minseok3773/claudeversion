@@ -5,7 +5,7 @@ const KEY='sehuim_rehab_offline_v1';
 const HOST=(typeof window!=='undefined'&&window.RehabHost&&window.RehabHost.kind==='claude')?window.RehabHost:null;
 const uiConfirm=msg=>(typeof window!=='undefined'&&typeof window.uiConfirm==='function')?window.uiConfirm(msg):Promise.resolve(confirm(msg));
 const AI_NAME=HOST?'Claude':'Gemini';
-const APP_RELEASE='3.24.1-design-blue';
+const APP_RELEASE='3.28.1-design-blue';
 const $=(s,root=document)=>root.querySelector(s);
 const escapeHtml=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const clean=s=>String(s??'').trim();
@@ -2124,8 +2124,9 @@ function enforceVerdicts(result){
   {const t=/(\d+(?:\.\d+)?)\s*%\s*이상/.exec(tgt);if(t){const X=+t[1];const ys=[...body.matchAll(/(\d+(?:\.\d+)?)\s*%/g)].map(x=>+x[1]).filter(y=>y!==X);if(ys.length&&ys[0]<X)down=down||(ys[0]>=X/2?'partial':'none')}}
   {const t=/(주|월|하루|일)\s*(\d+)\s*회\s*이상/.exec(tgt);if(t){const ms=[...body.matchAll(new RegExp('(?:'+t[1]+')\\s*(\\d+)\\s*회(?!\\s*이상)','g'))].map(x=>+x[1]);const N=+t[2];if(ms.length&&ms[0]<N)down=down||(ms[0]>=N/2?'partial':'none')}}
   const rank={full:2,partial:1,none:0};if(!down||rank[down]>=rank[v])return b;
-  body=body.replace(/\s*성과목표\s*(?:를\s*)?(?:부분\s*달성함|달성함)\.?\s*$/m,' '+(down==='none'?'성과목표 달성하지 못함.':'성과목표 부분 달성함.'));
-  return `▪ ${tgt}\n${body}`}).join('\n')}
+  // v3.28.1: 판정을 바꾸지 않고 알리기만 한다(프로그램은 AI 답을 고치지 않고 표시만).
+  try{aiFormatNotes.push(`평가서 판정 “${clean(tgt)}”: AI는 ‘${v==='full'?'달성함':'부분 달성함'}’으로 썼지만 문장의 숫자가 기준보다 작아 ‘${down==='none'?'달성하지 못함':'부분 달성함'}’일 수 있음 — 확인하세요.`)}catch{}
+  return b}).join('\n')}
 // v3.21.50: 상담일지의 사건(거부·규칙 위반·불참·중단 등)으로 판정을 다시 확인한다.
 // 사건이 성과목표 항목과 관련되는데 AI가 ‘달성함’으로 썼으면 판정을 낮추고 그 사건을 문장에 붙인다.
 // 0건 기준 항목은 사건 1건이면 ‘달성하지 못함’, 그 밖의 항목은 1건이면 ‘부분 달성함’, 반복(2건 이상)이면 ‘달성하지 못함’.
@@ -2152,6 +2153,7 @@ function applyIncidents(g,base,m){const items=[],lines=String(g.result||'').spli
   if(!zero&&n<2)return `▪ ${it.tgt}\n${it.body}`;const want=zero||n>=3?'none':'partial';
   const rank={full:2,partial:1,none:0};if(rank[want]>=rank[v])return `▪ ${it.tgt}\n${it.body}`;
   const word=want==='none'?'성과목표 달성하지 못함.':'성과목표 부분 달성함.';
+  {const lt=inc.slice().sort((a,b)=>String(b.date).localeCompare(String(a.date)))[0];try{aiFormatNotes.push(`평가서 판정 “${clean(it.tgt)}”: AI는 ‘${v==='full'?'달성함':'부분 달성함'}’으로 썼지만 상담일지에 관련 기록(${[mdOf(lt.date),'“'+clean(lt.s)+'”'].filter(Boolean).join(' ')}${n>=2?` 등 ${n}건`:''})이 있어 ‘${want==='none'?'달성하지 못함':'부분 달성함'}’일 수 있음 — 판정은 바꾸지 않았으니 확인하세요.`)}catch{}}
   const latest=inc.slice().sort((a,b)=>String(b.date).localeCompare(String(a.date)))[0];const md=mdOf(latest.date);
   const baseTxt=it.body.replace(/^\s*-\s*/,'').replace(VERDICT_RE,'').trim();
   // AI 문장에 이미 그 사건이 들어 있으면 판정만 바꾼다.
@@ -2160,18 +2162,14 @@ function applyIncidents(g,base,m){const items=[],lines=String(g.result||'').spli
   const linkEnd=/(?:하여|되어|받아|해서|아서|어서|여서|하고|하며|으며|어|아|여|해)$/.test(baseTxt)?baseTxt:clauseLink(baseTxt);
   const body=already?`- ${linkEnd} ${word}`:`- ${baseTxt?toEndSentence(baseTxt)+' 다만 ':''}${evTxt} ${word}`;
   return `▪ ${it.tgt}\n${body.replace(/\s+/g,' ').trim()}`});
- g.result=out.join('\n');const sev=t=>/달성하지\s*못함|미달성/.test(t)?0:/부분\s*달성/.test(t)?1:2;
+ /* v3.28.1: g.result는 바꾸지 않음(위에서 알림만) */const sev=t=>/달성하지\s*못함|미달성/.test(t)?0:/부분\s*달성/.test(t)?1:2;
  return out.flatMap((b,i)=>own[i].map(x=>({x,sv:sev(b)}))).sort((a,b)=>a.sv-b.sv||String(b.x.date).localeCompare(String(a.x.date))).map(o=>o.x)}
 // 판정이 ‘달성함’이 아닌 항목이 있는데 방해 요인이 비어 있으면, 그 사건이 적힌 상담일지에서 회원의 말과 행동을 찾아 채운다.
-function fillBlockFactors(g,m,incidents){if(!incidents?.length)return;const vs=resultVerdicts(g.result).filter(Boolean);if(!vs.some(v=>v!=='full'))return;
- const pool=incidents;
- const inc=pool[0];
- const order=[...new Set(pool.map(x=>x.i))];
- if(evalPh(g.blockMember)){const st=extractStatements(m);const q=[...st.member,...st.unknown].filter(x=>order.includes(x.i)).sort((a,b)=>order.indexOf(a.i)-order.indexOf(b.i)).map(x=>clean(x.q)).find(t=>/싫|안\s|못\s|집에|퇴소|그만|모른다|귀찮|힘들|안 할|않겠/.test(t));
-  if(q){g.blockMember=qLine(q);if(evalPh(g.blockStaff))g.blockStaff='- '+toEndSentence(inc.s.replace(/[“"][^”"]*[”"]\s*(?:라고|이라고)?\s*(?:말함|말하며|함)?/g,'').trim())}
-  else g.blockMember='- '+toEndSentence(inc.s)}
- else if(evalPh(g.blockStaff))g.blockStaff='- '+toEndSentence(inc.s)}
-// 상담일지에서 찾을 수 없는 회원의 말(지어낸 말)은 뺀다. 낱말의 60% 이상이 한 상담일지에 있어야 인정한다.
+function fillBlockFactors(g,m,incidents){if(!incidents?.length)return;
+ // v3.28.1: 판정이 ‘달성함’이 아닌데 방해 요인이 비어 있으면 상담일지의 관련 기록을 알려 주기만 한다(전에는 프로그램이 골라 칸에 넣었음).
+ const vs=resultVerdicts(g.result).filter(Boolean);if(!vs.some(v=>v!=='full'))return;
+ if(!factorNone(g.blockMember))return;
+ const inc=incidents[0];try{aiFormatNotes.push(`평가서 방해 요인: 비어 있음 — 상담일지 ${[mdOf(inc.date),'“'+clean(inc.s)+'”'].filter(Boolean).join(' ')} 기록을 보고 필요하면 직접 써 주세요.`)}catch{}}
 function quoteFound(q,m){const words=String(q).split(/[\s,.!?~…]+/).map(w=>w.replace(/[^가-힣A-Za-z0-9]/g,'')).filter(w=>w.length>=2).map(w=>w.slice(0,2));if(words.length<2)return true;
  return noteSelection(m).used.some(({n})=>{const t=normKey([n.title,n.body,n.content,n.counselorOpinion,n.result,n.intervention].filter(Boolean).join(' '));return words.filter(w=>t.includes(w)).length/words.length>=0.6})}
 function keepFoundQuotes(text,m){const t=String(text??'');if(!/[“"]/.test(t))return t;
@@ -2200,10 +2198,12 @@ function fixFactorSides(g){
  if(moveNeg.length||achLineNeg){const add=achLineNeg?[clean(g.achMember)]:moveNeg.map(q=>`“${q}”`);g.achMember=achLineNeg?'':strip(g.achMember,moveNeg);g.blockMember=[...add,...(evalPh(g.blockMember)?[]:[clean(g.blockMember)])].filter(Boolean).join('\n')}
  if(movePos.length){g.blockMember=strip(g.blockMember,movePos);g.achMember=[...movePos.map(q=>`“${q}”`),...(evalPh(g.achMember)?[]:[clean(g.achMember)])].filter(Boolean).join('\n')}
 }
-function memberFactor(text){if(evalPh(text))return EVAL_NONE;const out=[];
- for(const line of String(text).split('\n').map(x=>x.trim()).filter(Boolean)){const q=[...line.matchAll(/[“"]([^”"\n]{2,90})[”"]/g)].map(x=>`“${x[1].trim()}”`);if(q.length&&EMBED_REST(line).length>4){out.push('- '+line.replace(/^[\s\-•·]+/,''));continue}if(q.length)out.push(...q);else if(!evalPh(line))out.push(...toDash(line).split('\n'))}
+// v3.28.1: ‘확인 필요’·‘자료 부족’은 ‘없음’과 뜻이 달라 그대로 둔다. 비었거나 ‘해당사항 없음/없음’일 때만 ‘해당사항 없음’.
+const factorNone=t=>{const c=clean(t).replace(/^[-“"]\s*|[”"]$/g,'').trim();return !c||/^(?:해당\s*(?:사항\s*)?없음|없음)\.?$/.test(c)};
+function memberFactor(text){if(factorNone(text))return EVAL_NONE;const out=[];
+ for(const line of String(text).split('\n').map(x=>x.trim()).filter(Boolean)){const q=[...line.matchAll(/[“"]([^”"\n]{2,90})[”"]/g)].map(x=>`“${x[1].trim()}”`);if(q.length&&EMBED_REST(line).length>4){out.push('- '+line.replace(/^[\s\-•·]+/,''));continue}if(q.length)out.push(...q);else if(!factorNone(line))out.push(...toDash(line).split('\n'))}
  return [...new Set(out)].join('\n')||EVAL_NONE} // v3.23.9: 4줄 제한 없앰
-const staffFactor=t=>evalPh(t)?EVAL_NONE:toDash(t);
+const staffFactor=t=>factorNone(t)?EVAL_NONE:toDash(t);
 const shortDate=s=>String(s).replace(/(\d{1,2})월\s*(\d{1,2})일\s*:?\s*/,'$1/$2 ');
 // 단기목표 항목과 문장의 관련도: 단기목표의 낱말(앞 2글자)이 문장에 몇 개 들어 있는지
 const itemWords=item=>[...new Set(String(item).split(/[^가-힣A-Za-z]+/).filter(w=>w.length>=2&&!/^(?:개월|동안|이상|이하|유지|유지함|참여|참여함|실천|실천함|스스로|매일|매주|매월|프로그램|프로그램에|활동|기록|점검)$/.test(w)).map(w=>w.slice(0,2)))];
@@ -2318,7 +2318,7 @@ function styleEvaluation(e,goals,m){const acts=serviceEvidence(m),pool=noteSente
 
   fixFactorSides(g);fillBlockFactors(g,m,incidentNotes);g.achMember=memberFactor(g.achMember);g.blockMember=memberFactor(g.blockMember);g.achStaff=staffFactor(g.achStaff);g.blockStaff=staffFactor(g.blockStaff);
   // v3.21.48: 성과목표가 모두 ‘달성하지 못함’이면 달성 요인은 ‘해당사항 없음’(판정과 요인을 맞춤).
-  {const vs=resultVerdicts(g.result).filter(Boolean);if(vs.length&&vs.every(v=>v==='none')){g.achMember=EVAL_NONE;g.achStaff=EVAL_NONE}}}
+  /* v3.28.1: 모두 미달성이어도 AI가 쓴 달성 요인을 지우지 않음(도움이 된 요인은 다음 계획에 필요한 정보) */}
  for(const k of ['overall','opinion']){e[k]=splitInlineDash(e[k]);if(!evalPh(e[k])&&!isStyled(e[k]))e[k]=toDash(e[k])}
  // v3.21.53: 평가한 목표의 실천모델(계획서 기준, 없으면 상담일지 기준)을 저장하고 본문에서는 모델 이름을 뺀다.
  e.practiceModels=[...new Set((e.goals||[]).flatMap(g=>{const base=(goals||[]).find(x=>x.id===g.goalId);if(!base)return [];const ms=normModels(base.models);return ms.length?ms:suggestModels(base,m)}))];
@@ -3429,7 +3429,7 @@ case 'psy-remove':m.psychiatricConditions=normPsy(m.psychiatricConditions).filte
 case 'doctor-generate':await runDoctorLetterAI();break;
 case 'doctor-rule':ruleDoctorLetter(m);break;
 case 'doctor-undo':if(doctorUndo&&doctorUndo.memberId===m.id&&confirm('초안을 넣기 전의 주치의편지로 되돌릴까요?')){m.doctorLetter=DoctorLetter.normalize(doctorUndo.letter);doctorUndo=null;persist();paint()}break;
-case 'doctor-diagnosis-fill':{if(!doctorReady())break;const d=DoctorLetter.normalize(m.doctorLetter);const v=normPsy(m.psychiatricConditions).join(', ');if(!v||clean(d.diagnosis))break;d.diagnosis=v.slice(0,1800);m.doctorLetter=d;persist();paint();break}
+case 'doctor-diagnosis-fill':{if(!doctorReady())break;const d=DoctorLetter.normalize(m.doctorLetter);const v=normPsy(m.psychiatricConditions).join(', ');if(!v||clean(d.diagnosis))break;d.diagnosis=v.slice(0,20000);m.doctorLetter=d;persist();paint();break}
 case 'doctor-save':{persist();const saved=flushPersist();paint();alert(!state.save?'이 브라우저 저장이 꺼져 있습니다. 암호화 백업을 받거나 저장을 켜 주세요.':saved?'주치의편지를 저장했습니다.':'저장을 확인하지 못했습니다. 암호화 백업을 받아 주세요.');break}
 case 'doctor-print':if(HOST)HOST.printFile('주치의편지_'+today());else window.print();break;
 case 'doctor-history-add':{if(!doctorReady())break;const title=clean(document.getElementById('doctorHistoryTitle')?.value||'').slice(0,100),body=clean(document.getElementById('doctorHistoryBody')?.value||'');
@@ -3898,7 +3898,7 @@ async function aiAsk(system,build,minOut=1500){
     const res=await aiCallConn(c,system,r.prompt,out);checkCancel();
     let obj;try{obj=safeJson(res.text)}catch(e){
      if(res.truncated)throw Error('답변이 길이 제한에서 잘렸습니다');
-     const fix=await aiCallConn(c,'입력된 내용만 유지해 유효한 JSON 객체 하나로 반환하십시오. 설명을 붙이지 마십시오.','[고칠 응답]\n'+String(res.text||'(빈 응답)').slice(0,6000),out);obj=safeJson(fix.text)}
+     const fix=await aiCallConn(c,'입력된 내용만 유지해 유효한 JSON 객체 하나로 반환하십시오. 설명을 붙이지 마십시오.','[고칠 응답]\n'+String(res.text||'(빈 응답)'),out) /* v3.28.1: 앞 6,000자만 보내 뒤 내용이 빠지던 것 */;obj=safeJson(fix.text)}
     aiUsedName=claudeBatch?.viaLabel||connLabel(c)+(AI_PROVIDERS[c.provider]?.kind==='hosted'&&aiServerModel?` (${aiServerModel})`:'');return{result:obj,ev:r.ev,conn:c};
    }catch(e){
     if(isCancel(e))throw Error(CANCEL_MSG);
@@ -4208,7 +4208,7 @@ function groundList(t,ctx){const src=String(t??'');if(!src.trim())return src;con
 // 평가서 세부활동·성과목표: ▪ 소제목은 두고, 근거 없는 ‘- 문장’은 기록 없음 문장으로 바꾼다.
 function groundItems(t,ctx,fallback){const src=String(t??'');if(!src.trim())return src;
  return src.split('\n').map(line=>{if(!line.trim()||/^\s*▪/.test(line)||!isForeign(line,ctx))return line;const head=(/^(\s*-\s*)/.exec(line)||['',''])[1];const ss=keepSents(line.slice(head.length),ctx);return ss.length?head+ss.join(' '):fallback}).join('\n')}
-function groundFactor(t,ctx){const v=groundText(t,ctx);return clean(v)?v:'해당사항 없음'}
+function groundFactor(t,ctx){const v=groundText(t,ctx);if(clean(v)||!clean(t))return clean(v)?v:'해당사항 없음';try{aiFormatNotes.push('평가서 요인: AI 문장이 이 회원 기록과 맞지 않아 뺐음 — 상담일지를 보고 직접 써 주세요.')}catch{}return '- (확인 필요)'} // v3.28.1: 다 빠졌을 때 ‘해당사항 없음’ 대신 확인 필요
 const goalLines=t=>String(t||'').split('\n').map(x=>x.trim()).filter(Boolean);
 // 계획서 목표: 단기목표 항목에 근거 없는 사실이 있으면 그 항목과 같은 순서의 재활계획·세부활동·성과목표 줄도 함께 뺀다.
 function groundGoal(g,ctx){if(isForeign(g.long,ctx))return false;
