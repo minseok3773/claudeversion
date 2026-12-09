@@ -1239,6 +1239,11 @@ function legacyPrompt(m,mode,maxChars=1800){
  return result.slice(0,maxChars);
 }
 
+/* v3.29.0 상담일지를 달마다 한글 파일(.hwpx)로 받기 — 만드는 일은 hwpx-export.js */
+let hwpxMonthPick='';
+function hwpxBox(m){const ms=window.RehabHwpx?RehabHwpx.monthsOf(m.notes):[];if(!ms.length)return `<span class="hwpx-box"><button class="btn" disabled title="상담일이 입력된 상담일지가 있어야 받을 수 있습니다">한글 파일(.hwpx) 받기</button></span>`;const pick=ms.some(([k])=>k===hwpxMonthPick)?hwpxMonthPick:ms[0][0];return `<span class="hwpx-box"><select id="hwpxMonth" aria-label="한글 파일로 받을 달">${ms.map(([k,c])=>`<option value="${k}" ${k===pick?'selected':''}>${k.slice(0,4)}년 ${Number(k.slice(5))}월 (${c}건)</option>`).join('')}</select><button class="btn" data-act="hwpx-month" title="${escapeHtml(m.label)} 회원의 고른 달 상담일지를 상담일지 양식 그대로 한글 파일로 받습니다">한글 파일(.hwpx) 받기</button></span>`}
+async function downloadHwpxMonth(m){const mo=$('#hwpxMonth')?.value||'';if(!mo)return;hwpxMonthPick=mo;if(!window.RehabHwpx){alert('한글 파일 만들기 기능을 불러오지 못했습니다. 화면을 새로 고쳐 주세요.');return}try{const r=await RehabHwpx.memberMonthHwpx(m,mo);if(!r.count){alert('고른 달에 상담일이 입력된 상담일지가 없습니다.');return}await saveBlob(new Blob([r.bytes],{type:'application/hwp+zip'}),r.fileName)}catch(e){alert('한글 파일 만들기 실패: '+(e?.message||e))}}
+
 function notesPage(m){
  const idx=activeNoteIndex(m), current=idx<0?null:m.notes[idx];
  const checked=m.notes.filter(n=>n.included).length, available=m.notes.filter(hasNoteEvidence).length;
@@ -1257,7 +1262,7 @@ function notesPage(m){
  <tr>${cell('상담결과','result',{large:true})}</tr>
  </tbody></table></section>`:
   `<section class="note-editor-panel"><div class="note-empty">등록된 상담일지가 없습니다.<br>상단의 <b>+ 상담일지 추가</b> 버튼을 눌러 새 기록을 작성해 주세요.</div></section>`;
- return `<h2>상담일지 관리</h2>${commonHead(m)}${psyPanel(m)}${carryPanel(m)}${piiBox(m)}<div class="toolbar"><button class="btn primary" data-act="add-note">+ 상담일지 추가</button><button class="btn" data-act="paste-notes">여러 건 일괄 붙여넣기</button><button class="btn" data-act="analyze" ${!noteSelection(m).used.length?'disabled':''}>체크한 기록 근거 분석 →</button><button class="btn primary" data-act="ai-page">AI 자동작성 →</button></div><div class="notes-workspace"><aside class="note-list-panel" aria-label="상담일지 목록"><div class="note-list-header"><strong>상담일지 목록</strong><span class="muted">총 ${m.notes.length}건 · 최근 상담일순</span></div><div class="note-checkbar"><span class="note-check-count">체크 ${checked}건 / 내용 입력 ${available}건</span><button type="button" class="btn small" data-act="select-all-notes" ${available?'':'disabled'}>전체 체크</button><button type="button" class="btn small" data-act="clear-note-checks" ${checked?'':'disabled'}>전체 해제</button></div><div class="note-list">${list||'<p class="muted">등록된 상담일지가 없습니다.</p>'}</div></aside>${editor}</div>`;
+ return `<h2>상담일지 관리</h2>${commonHead(m)}${psyPanel(m)}${carryPanel(m)}${piiBox(m)}<div class="toolbar"><button class="btn primary" data-act="add-note">+ 상담일지 추가</button><button class="btn" data-act="paste-notes">여러 건 일괄 붙여넣기</button><button class="btn" data-act="analyze" ${!noteSelection(m).used.length?'disabled':''}>체크한 기록 근거 분석 →</button><button class="btn primary" data-act="ai-page">AI 자동작성 →</button>${hwpxBox(m)}</div><div class="notes-workspace"><aside class="note-list-panel" aria-label="상담일지 목록"><div class="note-list-header"><strong>상담일지 목록</strong><span class="muted">총 ${m.notes.length}건 · 최근 상담일순</span></div><div class="note-checkbar"><span class="note-check-count">체크 ${checked}건 / 내용 입력 ${available}건</span><button type="button" class="btn small" data-act="select-all-notes" ${available?'':'disabled'}>전체 체크</button><button type="button" class="btn small" data-act="clear-note-checks" ${checked?'':'disabled'}>전체 해제</button></div><div class="note-list">${list||'<p class="muted">등록된 상담일지가 없습니다.</p>'}</div></aside>${editor}</div>`;
 }
 
 // ---------- 체크한 상담일지에서 실시한 활동과 횟수 추출 (문장 끝 기준) ----------
@@ -3530,6 +3535,7 @@ case 'exclude-learning':excludeCandidate(m,b.dataset.id);break;
 case 'restore-learning':restoreCandidate(m,b.dataset.id);break;
 case 'add-member':{const nums=state.members.map(x=>(/^회원 (\d+)$/.exec(x.label)||[])[1]).filter(Boolean).map(Number);const n=newMember(Math.max(state.members.length,...nums)+1);state.members.push(n);state.memberId=n.id;state.view='notes';persist();paint();break}
 case 'delete-member':if(state.members.length===1){alert('회원코드는 최소 하나 유지합니다. 기록을 삭제하려면 해당 회원의 입력란에서 삭제해 주세요.');break}if(confirm('선택한 회원코드와 모든 상담·계획·평가 내용을 삭제하시겠습니까?')){state.members=state.members.filter(x=>x.id!==m.id);selectedNoteByMember.delete(m.id);state.memberId=state.members[0].id;persist();paint()}break;
+case 'hwpx-month':downloadHwpxMonth(m);break;
 case 'add-note':if(m.notes.length>=500){alert('상담일지는 회원당 500건까지 저장할 수 있습니다.');break}m.notes.push(makeNode('',''));selectedNoteByMember.set(m.id,m.notes.length-1);persist();paint();$('#content [data-bind$=".title"]')?.focus();break;
 case 'select-note':{const i=Number(b.dataset.index);if(Number.isInteger(i)&&i>=0&&i<m.notes.length){selectedNoteByMember.set(m.id,i);paint()}break}
 case 'select-all-notes':m.notes.forEach(n=>{n.included=hasNoteEvidence(n)});persist();paint();break;
