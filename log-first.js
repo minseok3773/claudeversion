@@ -6,7 +6,7 @@
 (function(){
 const OLD_KEY='sehuim_rehab_offline_v1';
 const SHEET_KEY='rehab_logsheet_v1';
-const RELEASE='3.28.1';
+const RELEASE='3.28.3';
 
 // 이전 화면(app.js NEED_AREAS)과 같은 12개 영역. 거주환경의 '시설·방에'는 일지마다 나와 뺐다.
 const AREAS=[

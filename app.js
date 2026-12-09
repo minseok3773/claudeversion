@@ -5,7 +5,7 @@ const KEY='sehuim_rehab_offline_v1';
 const HOST=(typeof window!=='undefined'&&window.RehabHost&&window.RehabHost.kind==='claude')?window.RehabHost:null;
 const uiConfirm=msg=>(typeof window!=='undefined'&&typeof window.uiConfirm==='function')?window.uiConfirm(msg):Promise.resolve(confirm(msg));
 const AI_NAME=HOST?'Claude':'Gemini';
-const APP_RELEASE='3.28.2-doc-duty';
+const APP_RELEASE='3.28.3-merged';
 const $=(s,root=document)=>root.querySelector(s);
 const escapeHtml=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const clean=s=>String(s??'').trim();
