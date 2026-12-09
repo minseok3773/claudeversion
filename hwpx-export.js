@@ -21,8 +21,9 @@ const ROWS=[
 const PAGE_W=42520;           // A4, 왼쪽·오른쪽 여백 30mm(빈 문서 그대로)의 본문 너비(HWPUNIT)
 const LABEL_W=8700, VALUE_W=(PAGE_W-2*LABEL_W)/2; // 이름 칸 + 내용 칸 두 쌍 = 본문 너비
 const BF_CELL=3, BF_LABEL=4;  // 테두리(실선), 테두리+옅은 회색 바탕
-const CP_NORMAL=0, CP_BOLD=7, CP_TITLE=8;
-const PP_BODY=0, PP_CENTER=20, PP_CELL=21;
+// 칸 이름·상담 제목 모양은 사용자가 한글에서 직접 고친 예시(2026-12-09)를 따름: 칸 이름 굵게 11pt·파란 바탕 #C0CDEF·양쪽 정렬·낱말 단위 줄바꿈, 상담 제목 굵게 13pt.
+const CP_NORMAL=0, CP_BOLD=7, CP_TITLE=8, CP_LABEL=9, CP_TITLEVAL=10;
+const PP_BODY=0, PP_CENTER=20, PP_CELL=21, PP_LABEL=22;
 
 function esc(s){return String(s??'').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F￾￿]/g,'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
 function lines(s){const t=String(s??'').replace(/\r\n?/g,'\n').replace(/\t/g,'    ');const a=t.split('\n');while(a.length>1&&!a[a.length-1].trim())a.pop();while(a.length>1&&!a[0].trim())a.shift();return a}
@@ -34,16 +35,17 @@ function buildHeader(){
  let h=T['Contents/header.xml'];
  let r=bump(h,'borderFills',2);h=r.xml;if(r.n!==2)throw Error('hwpx 틀 테두리 개수가 예상과 다름');
  const border=(id,fill)=>`<hh:borderFill id="${id}" threeD="0" shadow="0" centerLine="NONE" breakCellSeparateLine="0"><hh:slash type="NONE" Crooked="0" isCounter="0"/><hh:backSlash type="NONE" Crooked="0" isCounter="0"/><hh:leftBorder type="SOLID" width="0.12 mm" color="#000000"/><hh:rightBorder type="SOLID" width="0.12 mm" color="#000000"/><hh:topBorder type="SOLID" width="0.12 mm" color="#000000"/><hh:bottomBorder type="SOLID" width="0.12 mm" color="#000000"/><hh:diagonal type="SOLID" width="0.1 mm" color="#000000"/>${fill?`<hc:fillBrush><hc:winBrush faceColor="${fill}" hatchColor="#999999" alpha="0"/></hc:fillBrush>`:''}</hh:borderFill>`;
- h=h.replace('</hh:borderFills>',border(BF_CELL,'')+border(BF_LABEL,'#F3F3F3')+'</hh:borderFills>');
- r=bump(h,'charProperties',2);h=r.xml;if(r.n!==7)throw Error('hwpx 틀 글자 모양 개수가 예상과 다름');
+ h=h.replace('</hh:borderFills>',border(BF_CELL,'')+border(BF_LABEL,'#C0CDEF')+'</hh:borderFills>');
+ r=bump(h,'charProperties',4);h=r.xml;if(r.n!==7)throw Error('hwpx 틀 글자 모양 개수가 예상과 다름');
  const cp0=itemById(h,'charPr',0);
  const boldOf=(id,height)=>cp0.replace('<hh:charPr id="0"',`<hh:charPr id="${id}"`).replace('height="1000"',`height="${height}"`).replace('<hh:underline','<hh:bold/><hh:underline');
- h=h.replace('</hh:charProperties>',boldOf(CP_BOLD,1000)+boldOf(CP_TITLE,1600)+'</hh:charProperties>');
- r=bump(h,'paraProperties',2);h=r.xml;if(r.n!==20)throw Error('hwpx 틀 문단 모양 개수가 예상과 다름');
+ h=h.replace('</hh:charProperties>',boldOf(CP_BOLD,1000)+boldOf(CP_TITLE,1600)+boldOf(CP_LABEL,1100)+boldOf(CP_TITLEVAL,1300)+'</hh:charProperties>');
+ r=bump(h,'paraProperties',3);h=r.xml;if(r.n!==20)throw Error('hwpx 틀 문단 모양 개수가 예상과 다름');
  const pp0=itemById(h,'paraPr',0);
  const center=pp0.replace('<hh:paraPr id="0"',`<hh:paraPr id="${PP_CENTER}"`).replace('horizontal="JUSTIFY"','horizontal="CENTER"');
  const cell=pp0.replace('<hh:paraPr id="0"',`<hh:paraPr id="${PP_CELL}"`).replace('horizontal="JUSTIFY"','horizontal="LEFT"').replace(/<hh:lineSpacing type="PERCENT" value="160"/g,'<hh:lineSpacing type="PERCENT" value="130"');
- h=h.replace('</hh:paraProperties>',center+cell+'</hh:paraProperties>');
+ const label=pp0.replace('<hh:paraPr id="0"',`<hh:paraPr id="${PP_LABEL}"`).replace('breakNonLatinWord="BREAK_WORD"','breakNonLatinWord="KEEP_WORD"').replace(/<hh:lineSpacing type="PERCENT" value="160"/g,'<hh:lineSpacing type="PERCENT" value="130"');
+ h=h.replace('</hh:paraProperties>',center+cell+label+'</hh:paraProperties>');
  return h;
 }
 
@@ -57,12 +59,12 @@ function buildSection(docs){
  let pid=0,tid=0;
  const P=(runs,{pp=PP_BODY,pageBreak=false}={})=>`<hp:p id="${++pid}" paraPrIDRef="${pp}" styleIDRef="0" pageBreak="${pageBreak?1:0}" columnBreak="0" merged="0">${runs}</hp:p>`;
  const R=(text,cp=CP_NORMAL)=>`<hp:run charPrIDRef="${cp}">${text?`<hp:t>${esc(text)}</hp:t>`:'<hp:t/>'}</hp:run>`;
- const cellParas=(text,cp)=>lines(text).map(l=>P(R(l,cp),{pp:PP_CELL})).join('');
+ const cellParas=(text,cp,pp=PP_CELL)=>lines(text).map(l=>P(R(l,cp),{pp})).join('');
  const tc=(col,row,span,w,h,bf,inner,valign)=>`<hp:tc name="" header="0" hasMargin="0" protect="0" editable="0" dirty="0" borderFillIDRef="${bf}"><hp:subList id="" textDirection="HORIZONTAL" lineWrap="BREAK" vertAlign="${valign}" linkListIDRef="0" linkListNextIDRef="0" textWidth="0" textHeight="0" hasTextRef="0" hasNumRef="0">${inner}</hp:subList><hp:cellAddr colAddr="${col}" rowAddr="${row}"/><hp:cellSpan colSpan="${span}" rowSpan="1"/><hp:cellSz width="${w}" height="${h}"/><hp:cellMargin left="510" right="510" top="283" bottom="283"/></hp:tc>`;
  const table=n=>{
   const trs=ROWS.map((row,ri)=>{
-   const lab=(name,c)=>tc(c,ri,1,LABEL_W,row.h,BF_LABEL,cellParas(name,CP_NORMAL),'CENTER');
-   const val=(key,c,span,w)=>tc(c,ri,span,w,row.h,BF_CELL,cellParas(n[key],key==='title'?CP_BOLD:CP_NORMAL),'TOP');
+   const lab=(name,c)=>tc(c,ri,1,LABEL_W,row.h,BF_LABEL,cellParas(name,CP_LABEL,PP_LABEL),'CENTER');
+   const val=(key,c,span,w)=>tc(c,ri,span,w,row.h,BF_CELL,cellParas(n[key],key==='title'?CP_TITLEVAL:CP_NORMAL),'TOP');
    if(row.wide)return `<hp:tr>${lab(row.wide[0],0)}${val(row.wide[1],1,3,PAGE_W-LABEL_W)}</hp:tr>`;
    const [l1,k1,l2,k2]=row.pair;return `<hp:tr>${lab(l1,0)}${val(k1,1,1,VALUE_W)}${lab(l2,2)}${val(k2,3,1,VALUE_W)}</hp:tr>`;
   }).join('');

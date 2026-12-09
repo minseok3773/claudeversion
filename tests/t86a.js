@@ -27,13 +27,14 @@ const XML_OK=s=>{/* 여는 태그·닫는 태그 짝 맞추기 */const st=[];for
    ok(sec.includes('대인관계 &amp; &lt;갈등&gt;'),'특수 문자 바꿔 씀');
    ok(sec.includes('<hp:t>둘째 줄  (띄어쓰기 두 칸)</hp:t>')&&sec.includes('<hp:t/>'),'줄바꿈·빈 줄·띄어쓰기 그대로');
    ok(/<hp:t>상담일  2026-11-03    \(회원 001\)<\/hp:t>/.test(sec)&&!sec.includes('1/2'),'표 위에는 화면처럼 상담일 한 줄');
-   ok(/<hp:run charPrIDRef="0"><hp:t>상담내용<\/hp:t>/.test(sec),'칸 이름은 화면처럼 보통 굵기');
+   ok(/paraPrIDRef="22"[^>]*><hp:run charPrIDRef="9"><hp:t>상담내용<\/hp:t>/.test(sec)&&/<hp:run charPrIDRef="10"><hp:t>첫 상담<\/hp:t>/.test(sec),'사용자가 고친 모양: 칸 이름 굵게 11pt·상담 제목 굵게 13pt');
+   ok(/faceColor="#C0CDEF"/.test(hdr)&&/<hh:charPr id="9" height="1100"/.test(hdr)&&/<hh:charPr id="10" height="1300"/.test(hdr)&&/<hh:paraPr id="22"[^>]*>.*?breakNonLatinWord="KEEP_WORD"/.test(hdr),'칸 이름 파란 바탕·낱말 단위 줄바꿈');
    ok(sec.indexOf('<hp:secPr')<sec.indexOf('상담일  '),'쪽 설정이 첫 문단에');
    const labels=['상담 제목','검사도구','상담주제','상담목적/목표','상담개요','상담사유','상담장소','상담내용','상담자의견','개입내용','상담결과'];
    let last=-1,order=true;for(const l of labels){const i=sec.indexOf(`<hp:t>${l}</hp:t>`);if(i<=last)order=false;last=i}
    ok(order,'상담일지 양식과 같은 칸·같은 순서');
    ok((sec.match(/pageBreak="1"/g)||[]).length===1,'두 번째 일지는 새 쪽에서');
-   ok(/<hh:borderFills itemCnt="4">/.test(hdr)&&/<hh:charProperties itemCnt="9">/.test(hdr)&&/<hh:paraProperties itemCnt="22">/.test(hdr),'header 개수 맞음');
+   ok(/<hh:borderFills itemCnt="4">/.test(hdr)&&/<hh:charProperties itemCnt="11">/.test(hdr)&&/<hh:paraProperties itemCnt="23">/.test(hdr),'header 개수 맞음');
    ok(/<hh:charPr id="7"[^>]*>.*?<hh:bold\/><hh:underline/.test(hdr),'굵은 글자 모양');
   }}
  console.log('[2] 달 목록');
