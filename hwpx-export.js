@@ -8,17 +8,18 @@
 const T=(typeof module!=='undefined'&&module.exports)?require('./hwpx-template.js'):g.HwpxTemplate;
 
 // 상담일지 화면(app.js notesPage)과 같은 순서·같은 이름. [왼쪽 이름, 칸, 오른쪽 이름, 칸] 또는 한 줄 전체.
+// 칸 높이는 화면 칸 최소 높이(제목 46px, 보통 58px, 상담내용 225px, 상담결과 100px)를 1px≈75 HWPUNIT로 옮김. 글이 길면 한글이 칸을 늘림.
 const ROWS=[
- {wide:['상담 제목','title'],h:2000},
- {pair:['검사도구','tool','상담주제','topic'],h:2400},
- {pair:['상담목적/목표','purpose','상담개요','overview'],h:2400},
- {pair:['상담사유','reason','상담장소','location'],h:2400},
- {wide:['상담내용','content'],h:14000},
- {pair:['상담자의견','counselorOpinion','개입내용','intervention'],h:4000},
- {wide:['상담결과','result'],h:6000}
+ {wide:['상담 제목','title'],h:3450},
+ {pair:['검사도구','tool','상담주제','topic'],h:4350},
+ {pair:['상담목적/목표','purpose','상담개요','overview'],h:4350},
+ {pair:['상담사유','reason','상담장소','location'],h:4350},
+ {wide:['상담내용','content'],h:16900},
+ {pair:['상담자의견','counselorOpinion','개입내용','intervention'],h:4350},
+ {wide:['상담결과','result'],h:7500}
 ];
 const PAGE_W=42520;           // A4, 왼쪽·오른쪽 여백 30mm(빈 문서 그대로)의 본문 너비(HWPUNIT)
-const LABEL_W=6800, VALUE_W=(PAGE_W-2*LABEL_W)/2; // 이름 칸 + 내용 칸 두 쌍 = 본문 너비
+const LABEL_W=8700, VALUE_W=(PAGE_W-2*LABEL_W)/2; // 이름 칸 + 내용 칸 두 쌍 = 본문 너비
 const BF_CELL=3, BF_LABEL=4;  // 테두리(실선), 테두리+옅은 회색 바탕
 const CP_NORMAL=0, CP_BOLD=7, CP_TITLE=8;
 const PP_BODY=0, PP_CENTER=20, PP_CELL=21;
@@ -33,7 +34,7 @@ function buildHeader(){
  let h=T['Contents/header.xml'];
  let r=bump(h,'borderFills',2);h=r.xml;if(r.n!==2)throw Error('hwpx 틀 테두리 개수가 예상과 다름');
  const border=(id,fill)=>`<hh:borderFill id="${id}" threeD="0" shadow="0" centerLine="NONE" breakCellSeparateLine="0"><hh:slash type="NONE" Crooked="0" isCounter="0"/><hh:backSlash type="NONE" Crooked="0" isCounter="0"/><hh:leftBorder type="SOLID" width="0.12 mm" color="#000000"/><hh:rightBorder type="SOLID" width="0.12 mm" color="#000000"/><hh:topBorder type="SOLID" width="0.12 mm" color="#000000"/><hh:bottomBorder type="SOLID" width="0.12 mm" color="#000000"/><hh:diagonal type="SOLID" width="0.1 mm" color="#000000"/>${fill?`<hc:fillBrush><hc:winBrush faceColor="${fill}" hatchColor="#999999" alpha="0"/></hc:fillBrush>`:''}</hh:borderFill>`;
- h=h.replace('</hh:borderFills>',border(BF_CELL,'')+border(BF_LABEL,'#F2F2F2')+'</hh:borderFills>');
+ h=h.replace('</hh:borderFills>',border(BF_CELL,'')+border(BF_LABEL,'#F3F3F3')+'</hh:borderFills>');
  r=bump(h,'charProperties',2);h=r.xml;if(r.n!==7)throw Error('hwpx 틀 글자 모양 개수가 예상과 다름');
  const cp0=itemById(h,'charPr',0);
  const boldOf=(id,height)=>cp0.replace('<hh:charPr id="0"',`<hh:charPr id="${id}"`).replace('height="1000"',`height="${height}"`).replace('<hh:underline','<hh:bold/><hh:underline');
@@ -60,8 +61,8 @@ function buildSection(docs){
  const tc=(col,row,span,w,h,bf,inner,valign)=>`<hp:tc name="" header="0" hasMargin="0" protect="0" editable="0" dirty="0" borderFillIDRef="${bf}"><hp:subList id="" textDirection="HORIZONTAL" lineWrap="BREAK" vertAlign="${valign}" linkListIDRef="0" linkListNextIDRef="0" textWidth="0" textHeight="0" hasTextRef="0" hasNumRef="0">${inner}</hp:subList><hp:cellAddr colAddr="${col}" rowAddr="${row}"/><hp:cellSpan colSpan="${span}" rowSpan="1"/><hp:cellSz width="${w}" height="${h}"/><hp:cellMargin left="510" right="510" top="283" bottom="283"/></hp:tc>`;
  const table=n=>{
   const trs=ROWS.map((row,ri)=>{
-   const lab=(name,c)=>tc(c,ri,1,LABEL_W,row.h,BF_LABEL,cellParas(name,CP_BOLD),'CENTER');
-   const val=(key,c,span,w)=>tc(c,ri,span,w,row.h,BF_CELL,cellParas(n[key],key==='title'?CP_BOLD:CP_NORMAL),row.h>=4000?'TOP':'CENTER');
+   const lab=(name,c)=>tc(c,ri,1,LABEL_W,row.h,BF_LABEL,cellParas(name,CP_NORMAL),'CENTER');
+   const val=(key,c,span,w)=>tc(c,ri,span,w,row.h,BF_CELL,cellParas(n[key],key==='title'?CP_BOLD:CP_NORMAL),'TOP');
    if(row.wide)return `<hp:tr>${lab(row.wide[0],0)}${val(row.wide[1],1,3,PAGE_W-LABEL_W)}</hp:tr>`;
    const [l1,k1,l2,k2]=row.pair;return `<hp:tr>${lab(l1,0)}${val(k1,1,1,VALUE_W)}${lab(l2,2)}${val(k2,3,1,VALUE_W)}</hp:tr>`;
   }).join('');
@@ -70,8 +71,9 @@ function buildSection(docs){
  };
  let body='';
  docs.forEach((d,i)=>{
-  body+=P((i===0?secRun:'')+R(d.heading||'상담일지',CP_TITLE),{pp:PP_CENTER,pageBreak:i>0});
-  body+=P(R(d.info||''));
+  // 화면처럼 표 위에 '상담일' 한 줄만(회원 이름은 맨 끝에 괄호로). 제목 줄은 heading이 있을 때만.
+  if(d.heading)body+=P((i===0?secRun:'')+R(d.heading,CP_TITLE),{pp:PP_CENTER,pageBreak:i>0});
+  body+=P((!d.heading&&i===0?secRun:'')+R(d.info||''),{pageBreak:!d.heading&&i>0});
   body+=P(table(d.note));
   body+=P(R(''));
  });
@@ -127,7 +129,7 @@ function contentHpf(title,now){
 // docs: [{heading, info, note:{title,tool,…,result}}]
 async function buildHwpx(docs,{title='상담일지',now=new Date(),compress=true}={}){
  if(!T)throw Error('한글 파일 틀(hwpx-template.js)을 불러오지 못했습니다. 화면을 새로 고쳐 주세요.');
- const preview=docs.map(d=>[d.heading,d.info,...ROWS.flatMap(r=>r.wide?[r.wide[0]+': '+(d.note[r.wide[1]]||'')]:[r.pair[0]+': '+(d.note[r.pair[1]]||''),r.pair[2]+': '+(d.note[r.pair[3]]||'')])].join('\r\n')).join('\r\n\r\n').slice(0,1024);
+ const preview=docs.map(d=>[d.heading,d.info].filter(Boolean).concat([...ROWS.flatMap(r=>r.wide?[r.wide[0]+': '+(d.note[r.wide[1]]||'')]:[r.pair[0]+': '+(d.note[r.pair[1]]||''),r.pair[2]+': '+(d.note[r.pair[3]]||'')])]).join('\r\n')).join('\r\n\r\n').slice(0,1024);
  const files=[
   {name:'mimetype',data:'application/hwp+zip',store:true},
   {name:'version.xml',data:T['version.xml']},
@@ -152,7 +154,7 @@ function monthsOf(notes){const c=new Map();for(const n of notes||[]){const m=Str
 function safeName(s){return String(s||'').replace(/[\\/:*?"<>|\u0000-\u001F]/g,'_').replace(/\s+/g,' ').trim().slice(0,60)||'회원'}
 async function memberMonthHwpx(member,month,opts={}){
  const list=notesOfMonth(member.notes,month);
- const docs=list.map(({n},k)=>({heading:'상담일지',info:`회원: ${member.label||''}    상담일: ${n.date||''}    (${month.replace('-','년 ')}월 ${k+1}/${list.length})`,note:n}));
+ const docs=list.map(({n})=>({heading:'',info:`상담일  ${n.date||''}${member.label?`    (${member.label})`:''}`,note:n}));
  const bytes=await buildHwpx(docs,{title:`상담일지 ${member.label||''} ${month}`,...opts});
  return {bytes,count:list.length,fileName:`상담일지_${safeName(member.label)}_${month}.hwpx`};
 }

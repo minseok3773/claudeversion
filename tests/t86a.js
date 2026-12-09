@@ -11,7 +11,7 @@ function unzip(buf){buf=Buffer.from(buf);const out=[];let p=0;while(buf.readUInt
 const XML_OK=s=>{/* 여는 태그·닫는 태그 짝 맞추기 */const st=[];for(const m of s.matchAll(/<(\/?)([A-Za-z][\w:.-]*)[^>]*?(\/?)>/g)){if(m[0].startsWith('<?'))continue;if(m[3])continue;if(m[1]){if(st.pop()!==m[2])return false}else st.push(m[2])}return st.length===0};
 (async()=>{
  console.log('[1] hwpx 파일 모양');
- {const notes=[{date:'2026-11-12',title:'사회적응훈련 3회기',topic:'대인관계 & <갈등>',content:'회원은 "잠을 못 자요"라고 말함.\n둘째 줄',result:'다음 상담 예약',location:'상담실'},{date:'2026-11-03',title:'첫 상담',content:'초기 면담'},{date:'2026-10-30',title:'10월',content:'x'},{date:'',title:'날짜 없음'}];
+ {const notes=[{date:'2026-11-12',title:'사회적응훈련 3회기',topic:'대인관계 & <갈등>',content:'회원은 "잠을 못 자요"라고 말함.\n\n둘째 줄  (띄어쓰기 두 칸)',result:'다음 상담 예약',location:'상담실'},{date:'2026-11-03',title:'첫 상담',content:'초기 면담'},{date:'2026-10-30',title:'10월',content:'x'},{date:'',title:'날짜 없음'}];
   for(const compress of [true,false]){
    const r=await H.memberMonthHwpx({label:'회원 001',notes},'2026-11',{compress,now:new Date('2026-12-09T03:00:00Z')});
    const z=unzip(r.bytes);
@@ -25,7 +25,10 @@ const XML_OK=s=>{/* 여는 태그·닫는 태그 짝 맞추기 */const st=[];for
    ok(sec.indexOf('첫 상담')<sec.indexOf('사회적응훈련 3회기'),'날짜 순서(11/3 → 11/12)');
    ok(!sec.includes('10월')&&!sec.includes('날짜 없음'),'다른 달·날짜 없는 일지는 안 들어감');
    ok(sec.includes('대인관계 &amp; &lt;갈등&gt;'),'특수 문자 바꿔 씀');
-   ok(sec.includes('<hp:t>둘째 줄</hp:t>'),'줄바꿈은 문단으로');
+   ok(sec.includes('<hp:t>둘째 줄  (띄어쓰기 두 칸)</hp:t>')&&sec.includes('<hp:t/>'),'줄바꿈·빈 줄·띄어쓰기 그대로');
+   ok(/<hp:t>상담일  2026-11-03    \(회원 001\)<\/hp:t>/.test(sec)&&!sec.includes('1/2'),'표 위에는 화면처럼 상담일 한 줄');
+   ok(/<hp:run charPrIDRef="0"><hp:t>상담내용<\/hp:t>/.test(sec),'칸 이름은 화면처럼 보통 굵기');
+   ok(sec.indexOf('<hp:secPr')<sec.indexOf('상담일  '),'쪽 설정이 첫 문단에');
    const labels=['상담 제목','검사도구','상담주제','상담목적/목표','상담개요','상담사유','상담장소','상담내용','상담자의견','개입내용','상담결과'];
    let last=-1,order=true;for(const l of labels){const i=sec.indexOf(`<hp:t>${l}</hp:t>`);if(i<=last)order=false;last=i}
    ok(order,'상담일지 양식과 같은 칸·같은 순서');
