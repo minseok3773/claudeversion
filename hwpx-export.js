@@ -161,6 +161,8 @@ async function memberMonthHwpx(member,month,opts={}){
  return {bytes,count:list.length,fileName:`상담일지_${safeName(member.label)}_${month}.hwpx`};
 }
 
-const API={buildHwpx,memberMonthHwpx,notesOfMonth,monthsOf,ROWS,_zip:zip,_crc32:crc32,_buildHeader:buildHeader,_buildSection:buildSection};
+// Claude판(claude.ai 화면)은 .hwpx 받기를 허용하지 않아, 만든 파일을 .zip 하나에 그대로(압축 없이) 담는다.
+function wrapZip(name,bytes){return zip([{name,data:bytes,store:true}],{compress:false})}
+const API={buildHwpx,memberMonthHwpx,wrapZip,notesOfMonth,monthsOf,ROWS,_zip:zip,_crc32:crc32,_buildHeader:buildHeader,_buildSection:buildSection};
 if(typeof module!=='undefined'&&module.exports)module.exports=API;else g.RehabHwpx=API;
 })(typeof window!=='undefined'?window:globalThis);

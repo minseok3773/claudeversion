@@ -53,6 +53,13 @@ const XML_OK=s=>{/* 여는 태그·닫는 태그 짝 맞추기 */const st=[];for
   ok(sec.includes('위생교육에 참여함.')&&!sec.includes('호수공원'),'그 달 일지 내용만',sec.length);
   ok(t.$('#hwpxMonth').value==='2026-06','다시 그려도 고른 달 유지');
   ok(!t.errors.length,'화면 오류 없음',t.errors);}
+ console.log('[5] Claude판: .hwpx는 허용 형식이 아니라 .zip 안에 넣어 받기');
+ {const saved=[];const t=boot(DIR,{stored:stored57(),host:{sample:null,downloads:{save:async r=>{saved.push(r);return{status:'saved'}}}}});
+  await new Promise(r=>setTimeout(r,50));t.ev("state.view='notes';paint()");t.change('#hwpxMonth','2026-06');t.click('[data-act="hwpx-month"]');await new Promise(r=>setTimeout(r,400));
+  ok(saved.length===1&&saved[0].filename==='상담일지_회원 001_2026-06.zip','zip 이름으로 저장',saved.map(s=>s.filename));
+  if(saved[0]){const buf=await new Promise(res=>{const fr=new t.w.FileReader();fr.onload=()=>res(new Uint8Array(fr.result));fr.readAsArrayBuffer(saved[0].data)});
+   const outer=unzip(buf);ok(outer.length===1&&outer[0].name==='상담일지_회원 001_2026-06.hwpx','zip 안에 한글 파일 하나',outer.map(f=>f.name));
+   const inner=unzip(outer[0].data);ok(inner[0].name==='mimetype'&&inner.some(f=>f.name==='Contents/section0.xml'&&f.data.toString('utf8').includes('위생교육에 참여함.')),'안의 한글 파일 내용 그대로')}}
  console.log('[4] 상담일이 없으면 단추 꺼짐');
  {const st=stored57();st.members[0].notes.forEach(n=>n.date='');const t=boot(DIR,{stored:st});t.ev("state.view='notes';paint()");
   ok(!t.$('#hwpxMonth')&&t.$('.hwpx-box button').disabled,'단추 꺼짐')}
