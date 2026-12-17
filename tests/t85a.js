@@ -103,6 +103,6 @@ const DIR=process.argv[2]||path.resolve(__dirname,'..');
 
  console.log('[9] 버전 표기');
  {const VER=JSON.parse(fs.readFileSync(path.join(DIR,'package.json'),'utf8')).version;
-  ok(/^3\.28\.\d+$/.test(VER)&&fs.readFileSync(path.join(DIR,'app.js'),'utf8').includes(`APP_RELEASE='${VER}-`),'APP_RELEASE와 package.json 일치',VER);}
+  ok(/^3\.(?:28|29|3\d)\.\d+$/.test(VER)&&fs.readFileSync(path.join(DIR,'app.js'),'utf8').includes(`APP_RELEASE='${VER}-`),'APP_RELEASE와 package.json 일치',VER);}
  done();
 })().catch(e=>{console.error(e);process.exitCode=1});
