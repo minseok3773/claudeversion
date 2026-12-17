@@ -143,6 +143,12 @@ function allowedNumbers(goalIdx){const g=goals()[goalIdx];if(!g)return null;cons
  return set}
 function numberProblem(key,s){const m=/^e(\d)\./.exec(key);if(!m)return [];const allow=allowedNumbers(+m[1]);if(!allow)return [];
  const nums=(s.replace(/\d{4}-\d{2}-\d{2}/g,'').match(/\d+(?:\.\d+)?/g)||[]).map(Number);return nums.filter(n=>!allow.has(n))}
+// v3.30.0: 판정 실적 대조 — 평가서 문장에 쓴 판정 말(달성함·부분 달성)이 프로그램이 정리표 횟수로 낸 판정보다 좋으면 표시만 한다(글은 바꾸지 않음).
+const VERDICT_RANK={done:3,partial:2,miss:1,check:0};
+function verdictProblem(key){const m=/^e(\d)\.(analysis|achMember|achStaff)$/.exec(key);if(!m)return '';const g=goals()[+m[1]];if(!g)return '';
+ const t=String(getVal(key)||'');const said=/달성하지\s*못|미달성/.test(t)?'miss':/부분\s*달성/.test(t)?'partial':/(?<!미)달성(?:함|했|하였|됨|되었)/.test(t)?'done':'';if(!said||said==='miss')return '';
+ const v=finalVerdict(g);if(VERDICT_RANK[said]<=VERDICT_RANK[v])return '';const c=evaluate(g);
+ return v==='check'?`문장은 ‘${VERDICT_TEXT[said]}’인데 정리표에 셀 수 있는 실적 기록이 없어 판정은 ‘기록 확인 필요’임`:`문장은 ‘${VERDICT_TEXT[said]}’인데 정리표 실적은 목표 ${c.expected}회 중 ${c.perf}회라 판정은 ‘${VERDICT_TEXT[v]}’임`}
 function shortProblem(key){const m=/^g(\d)\.short$/.exec(key);if(!m)return false;const g=goals()[+m[1]];return g&&clean(g.short)&&!shortHasMeasure(g)}
 
 // ---------- 요청문 ----------
@@ -364,7 +370,7 @@ function issues(){
  if(un)out.push({step:3,text:`정리표에서 확정하지 않은 일지 ${un}건`});
  const risk=f.filter(x=>x.risk);if(risk.length)out.push({step:3,text:`위험 확인 줄 ${risk.length}개 (${[...new Set(risk.map(x=>x.date))].join(', ')}): 위기 대응 기록이 있는지 확인하세요`,warn:true});
  const gs=goals();if(!gs.length)out.push({step:4,text:'목표를 고르지 않음'});
- gs.forEach((g,i)=>{if(!g.n)out.push({step:4,text:`목표 ${i+1}: 측정 기준 횟수 없음`});if(clean(g.short)&&!shortHasMeasure(g))out.push({step:5,text:`목표 ${i+1}: 단기목표에 기준 숫자 없음`});if(finalVerdict(g)==='check')out.push({step:6,text:`목표 ${i+1}: 기록 확인 필요`})});
+ gs.forEach((g,i)=>{if(!g.n)out.push({step:4,text:`목표 ${i+1}: 측정 기준 횟수 없음`});if(clean(g.short)&&!shortHasMeasure(g))out.push({step:5,text:`목표 ${i+1}: 단기목표에 기준 숫자 없음`});if(finalVerdict(g)==='check')out.push({step:6,text:`목표 ${i+1}: 기록 확인 필요`});{const vp=verdictProblem(`e${i}.analysis`)||verdictProblem(`e${i}.achMember`)||verdictProblem(`e${i}.achStaff`);if(vp)out.push({step:6,text:`목표 ${i+1}: ${vp}`,warn:true})}});
  let none=0,nums=0,empty=0;
  for(const fl of [...planFields(),...evalFields()]){const info=sentenceInfo(fl.key);if(!info.length)empty++;none+=info.filter(x=>x.none).length;nums+=info.filter(x=>x.nums.length).length}
  for(const c of conflicts())out.push({step:3,text:`일지끼리 맞지 않아 보임 — ${c.text}`,warn:true});
@@ -414,6 +420,7 @@ function mustCheck(){
   if(!info.length&&!/^psycho/.test(fl.key)){out.push({kind:'empty',key:fl.key,label:fl.label});continue}
   info.forEach((x,j)=>{if(x.none)out.push({kind:'none',key:fl.key,label:fl.label,s:x.s,j});else if(x.nums.length)out.push({kind:'nums',key:fl.key,label:fl.label,s:x.s,j,nums:x.nums})});
   if(shortProblem(fl.key))out.push({kind:'short',key:fl.key,label:fl.label,s:getVal(fl.key)});
+  {const vp=verdictProblem(fl.key);if(vp)out.push({kind:'verdict',key:fl.key,label:fl.label,text:vp})}
  }
  const risk=facts().filter(x=>x.risk);if(risk.length)out.unshift({kind:'risk',text:`위험 기록 ${risk.length}건 (${[...new Set(risk.map(x=>x.date))].join(', ')}) — 위기 대응 기록이 있는지 확인하세요.`});
  for(const c of conflicts())out.push({kind:'conflict',text:`일지끼리 맞지 않아 보임 — ${c.text}`});
@@ -440,6 +447,7 @@ function renderQuick(){
   const items=list.map(it=>{
    if(it.kind==='risk'||it.kind==='conflict')return `<li class="lf-ck warn"><span>${esc(it.text)}</span></li>`;
    if(it.kind==='empty')return `<li class="lf-ck"><b>${esc(it.label)}</b> 칸이 비어 있습니다. <button class="lf-link" data-sact="goto-field" data-key="${esc(it.key)}">직접 쓰기</button></li>`;
+   if(it.kind==='verdict')return `<li class="lf-ck warn"><b>${esc(it.label)}</b>: ${esc(it.text)} — 실적 기록과 대조하세요. <button class="lf-link" data-sact="goto-field" data-key="${esc(it.key)}">고치기</button></li>`;
    if(it.kind==='short')return `<li class="lf-ck"><b>${esc(it.label)}</b>에 측정 횟수가 없습니다: “${esc(it.s)}” <button class="lf-link" data-sact="goto-field" data-key="${esc(it.key)}">고치기</button></li>`;
    const why=it.kind==='none'?'일지에서 근거를 찾지 못한 문장':`일지 횟수와 다른 숫자(${esc(it.nums.join(', '))})`;
    return `<li class="lf-ck"><span class="lf-ck-why">${why}</span><b>${esc(it.label)}</b> “${esc(it.s)}”

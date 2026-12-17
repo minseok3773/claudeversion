@@ -5,7 +5,7 @@ const KEY='sehuim_rehab_offline_v1';
 const HOST=(typeof window!=='undefined'&&window.RehabHost&&window.RehabHost.kind==='claude')?window.RehabHost:null;
 const uiConfirm=msg=>(typeof window!=='undefined'&&typeof window.uiConfirm==='function')?window.uiConfirm(msg):Promise.resolve(confirm(msg));
 const AI_NAME=HOST?'Claude':'Gemini';
-const APP_RELEASE='3.28.3-merged';
+const APP_RELEASE='3.30.0-final';
 const $=(s,root=document)=>root.querySelector(s);
 const escapeHtml=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const clean=s=>String(s??'').trim();
@@ -445,6 +445,12 @@ const PII_INITIAL_RE=/(^|[^A-Za-z가-힣])([A-Z])(?=\s?(?:회원|씨|님|환자|
 // v3.24.1: 지번 주소(‘강남구 역삼동 123-45’)와 생년월일
 const PII_JIBUN=/((?:[가-힣]{1,10}(?:시|군|구)\s+)(?!(?:[가-힣]*(?:활동|운동|행동|이동|자동|노동|감동|충동|변동|연동|출동|작동|가동|소동|발동|진동|난동|공동|협동|아동))(?:\s|\d))[가-힣]{1,10}(?:동|리|읍|면|가))\s*\d{1,5}(?:-\d{1,5})?(?:\s*번지)?(?!\s*(?:회|번|명|개|시간|분|일|주|달|차|층|세|%|원))/g;
 const PII_BIRTH=/(?:생년월일|생일|출생일?)\s*[:：]?\s*\d{2,4}\s*[.\-/년]\s*\d{1,2}\s*[.\-/월]\s*\d{1,2}\s*일?|\d{4}\s*년\s*\d{1,2}\s*월\s*\d{1,2}\s*일\s*생(?![가-힣])/g;
+// v3.30.0: 시설·병원 이름 자동 가림 — ‘○○병원’, ‘○○정신건강의학과의원’, ‘○○구정신건강복지센터’, ‘○○복지관’처럼 고유 이름이 붙은 기관 이름을 기관A·기관B로 바꾼다.
+// ‘대학병원’, ‘정신건강복지센터’, ‘고등학교’처럼 이름 없이 종류만 말한 것은 그대로 둔다. 띄어 쓰거나 끝말(병원·센터 등)이 없는 시설 이름은 못 찾으므로 ‘모든 회원 공통’ 칸에 적어야 한다.
+const PII_ORG_SUFFIX='정신건강의학과의원|정신건강의학과|정신건강복지센터|정신건강증진센터|정신재활시설|주간재활센터|주간보호센터|공동생활가정|요양병원|재활병원|한방병원|의료원|병원|한의원|치과의원|의원|클리닉|보건소|보건지소|복지관|복지센터|재활센터|재활원|요양원|쉼터|그룹홈|센터|교회|성당|대학교|고등학교|중학교|초등학교|학교|약국';
+const PII_ORG_RE=new RegExp(`(?<![가-힣A-Za-z0-9])([가-힣A-Za-z0-9]{1,14}?)(${PII_ORG_SUFFIX})(?=$|[^가-힣A-Za-z0-9]|(?:${PII_JOSA}|으로|에|에서|에서는|와의|과의|까지|부터|이나|나|이랑)(?![가-힣]))`,'g');
+const PII_ORG_GENERIC=/^(?:대학|종합|정신|동네|개인|한방|요양|전문|지역|주간|재활|상담|고용|직업|복지|주민|행정|보건|의료|치료|건강|증진|큰|작은|다른|인근|근처|집근처|가까운|해당|기존|이전|새|담당|협력|연계|외부|내부|본|우리|저희|타|각|전|그|이|입원|외래|내과|외과|치과|안과|피부과|이비인후과|산부인과|비뇨기과|정형외과|신경과|신경외과|재활의학과|가정의학과|소아과|정신과|정신건강의학과|알코올|중독|자살예방|치매안심|청년|노인|장애인|여성|가족|아동|자립|일자리|취업|사회|생활|문화|체육|평생|교육|청소년|다문화|자원봉사|사회복귀|주거|위기|응급|권역|국립|공립|시립|도립|구립|군립|사립|초등|중|고등|중학|대|특수|야간|방송통신|사이버|국회|시|도|구|군|동|읍|면|무료|유료|공공|민간|협약|지정|거점|광역|기초|센터|시설|병원|의원|기관|해당기관|관련|방문|돌봄|활동|훈련|교육장|직업재활|정신재활|오늘|어제|내일|다시|매주|매일|자주|처음|함께|혼자)+$/;
+function maskOrgs(t){return String(t||'').replace(PII_ORG_RE,(all,pre,suf)=>{if(!pre||PII_ORG_GENERIC.test(pre)||/^\d+$/.test(pre)||/^(?:가명|기관)[A-Z]/.test(pre))return all;return piiPseudo(pre+suf,'기관')})}
 const PII_BANK=/((?:은행|뱅크|농협|수협|신협|우체국|새마을금고|카카오뱅크|토스뱅크|계좌|통장|입금|송금)(?:\s*번호)?\s*[:：]?\s*)\d[\d\s-]{6,24}\d/g;
 const okName2=n=>!(/[은이]$/.test(n)&&!PII_SURNAME20.includes(n[0]))&&!NAME_STOP.test(n)&&!NAME_STOP.test(n.slice(0,2))&&!PII_GIVEN_END.test(n)&&!/^(?:이번|이후|이전|이상|이하|정도|정말|조금|주로|주변|전체|전혀|한번|오늘|어제|내일|모두|다시|계속|기본|지원|지난|지금|시간|사실|성과|안내|안정|기분|정신|진료|진단|신체|연락|방문|우선|최근|최소|최대|강당|여러|전화|문자|하루|동안|식사|임시|임의|장기|단기|공부|노력|변화|유지|조절|조용|조금|장소|송년|소감|소식|표정|표현|방법|방안|방에|현재|현상|상담|상황|상태|선택|설명|교육|유튜|용돈|인사|인지|인정|인터|오후|오전|주말|주간|주의|주치|간단|간호|권유|권장|고민|고려|공기|공원)/.test(n);
 function piiCustomNames(label=''){const list=[];let m=null;try{m=member()}catch{}
@@ -468,6 +474,7 @@ function maskPII(text,label=''){let t=String(text??'');if(!t)return t;
   if(!listCtx&&!tailCtx)return seq;
   return seq.replace(new RegExp(PII_NAME_ANY,'g'),n=>okName2(n)&&!PII_LIST_STOP.test(n)?piiPseudo(n):n)});
  t=t.replace(PII_LIST_ONE_RE,(all,pre,name)=>okName2(name)&&!PII_LIST_STOP.test(name)?pre+piiPseudo(name):all);
+ t=maskOrgs(t);
  return t}
 // v3.24.0: 가린 뒤에도 남은 ‘이름처럼 보이는 말’(흔한 성+두 글자+조사, 호칭 없이)을 찾아 보내기 전에 보여 준다.
 const PII_LEFT_RE=new RegExp(`(?:^|[^가-힣])([${PII_SURNAME20}][가-힣]{2})(?=(?:가|는|이가|이는|씨|님|에게|한테|께서|와|과|랑|하고)(?![가-힣]))`,'g');
@@ -2198,6 +2205,45 @@ function fillBlockFactors(g,m,incidents){if(!incidents?.length)return;
  const vs=resultVerdicts(g.result).filter(Boolean);if(!vs.some(v=>v!=='full'))return;
  if(!factorNone(g.blockMember))return;
  const inc=incidents[0];try{aiFormatNotes.push(`평가서 방해 요인: 비어 있음 — 상담일지 ${[mdOf(inc.date),'“'+clean(inc.s)+'”'].filter(Boolean).join(' ')} 기록을 보고 필요하면 직접 써 주세요.`)}catch{}}
+// v3.30.0: 판정 실적 대조 — AI가 ‘달성함·부분 달성함’으로 쓴 성과목표에 대해, 체크한 상담일지에서 회원이 그 항목을 실제로 한 기록을 찾는다.
+// 기록이 없거나 기준보다 크게 모자라면 판정은 그대로 두고 확인 안내만 한다(프로그램은 AI 답을 고치지 않음).
+// 직원의 권유·안내만 있는 문장, 거부·불참 문장, 가족·직원이 주어인 문장은 실적으로 세지 않는다. 0건 기준 항목은 상담일지만으로 ‘사건 없음’을 확인할 수 없어 다른 기록 대조를 안내한다.
+const PERF_VERB=/참여|참석|출석|출근|실시|수행|실천|복용|작성|기록|다녀|방문|완료|마쳤|마침|지켰|지킴|유지|사용|이용|했|하였|함(?:[.。]|$)|하고|하며|하여/;
+const OTHER_RECORD=/생활\s*일지|사고\s*(?:보고|기록)|관찰\s*기록|일일\s*기록|점검표|체크\s*표|출석부|출납부|기록지/;
+function verdictEvidence(g,base,m,pool){const out=[];
+ const items=[];for(const b of String(g.result||'').split(/\n(?=▪)/)){const mt=/^▪\s*([^\n]*)\n([\s\S]*)$/.exec(b);if(mt)items.push({tgt:mt[1],body:mt[2]})}
+ if(!items.length)return out;
+ const shorts=goalItems(base?.short||g.short||'');const acts=(typeof lastActs!=='undefined'&&lastActs)||[];
+ items.forEach((it,i)=>{const v=/달성하지\s*못함|달성\s*못\s*함|미달성/.test(it.body)?'none':/부분\s*달성/.test(it.body)?'partial':/달성함/.test(it.body)?'full':'';if(!v||v==='none')return;
+  const word=v==='full'?'달성함':'부분 달성함';const tgt=clean(it.tgt);
+  if(/(?:^|[^\d])0\s*(?:건|회)|금지/.test(it.tgt)){
+   if(!OTHER_RECORD.test(it.body))out.push(`평가서 판정 “${tgt}”: AI는 ‘${word}’으로 썼지만 0건 기준은 체크한 상담일지만으로 ‘한 번도 없었음’을 확인할 수 없음 — 생활일지·사고기록과 대조해 확인하세요.`);return}
+  const others=items.filter((_,j)=>j!==i).map(o=>o.tgt),sh=shorts.length===items.length?shorts[i]:'',shOthers=shorts.length===items.length?shorts.filter((_,j)=>j!==i):[];
+  const hits=pool.filter(x=>{const s=dropAdvice(x.s).replace(/\s+/g,' ').trim();if(s.length<4||NOT_MEMBER_SUBJ.test(s))return false;
+   if(NOT_DONE.test(s)&&!INCIDENT_SKIP.test(s))return false;if(!PERF_VERB.test(s))return false;
+   return semScore(it.tgt,s,others)>0||(sh&&semScore(sh,s,shOthers)>0)});
+  const actHit=acts.filter(f=>f.count>0&&(mentions(it.tgt,f)||(sh&&mentions(sh,f))));
+  const days=new Set(hits.map(x=>x.date||('#'+x.i))).size,actN=actHit.reduce((a,f)=>Math.max(a,f.count||0),0),found=Math.max(days,actN);
+  if(!found){out.push(`평가서 판정 “${tgt}”: AI는 ‘${word}’으로 썼지만 체크한 상담일지에서 회원이 이 항목을 실제로 한 기록을 찾지 못했음(권유·안내만 있는 기록은 실적으로 세지 않음) — 출석부·활동 기록과 대조해 확인하세요.`);return}
+  const plan=plannedPerPeriod([it.tgt,sh].join(' '),m);
+  if(plan&&plan.n&&!/\d+\s*(?:회|번|일|차례)/.test(it.body)){const need=v==='full'?plan.n:Math.ceil(plan.n*0.5);if(found<need*0.5)out.push(`평가서 판정 “${tgt}”: AI는 ‘${word}’으로 썼지만 기준(${plan.label}, 기간 약 ${plan.n}회)에 비해 체크한 상담일지에서 확인된 수행 기록은 ${found}회뿐이고 AI 문장에도 횟수가 없음 — 실제 횟수를 확인하세요.`)}
+ });
+ return out}
+// v3.30.0: 지어낸 내용 대조 — 강점·약점·심리사회 8영역 문장마다 체크한 상담일지에서 관련 낱말(또는 같은 뜻 묶음)을 찾는다.
+// 하나도 찾지 못하면 문장은 그대로 두고 ‘근거 확인’ 안내만 한다. 지난 계획서에서 이어 쓴 강점·약점과 ‘해당사항 없음’ 같은 빈 표현은 보지 않는다.
+let GROUND_SEM_=null;const groundSem=()=>GROUND_SEM_||(GROUND_SEM_=[...SEM_GROUPS,/충돌|다툼|갈등|싸움|언성|마찰|불화/,/가족|보호자|어머니|아버지|모친|부친|엄마|아빠|형|누나|동생|언니|오빠|배우자|자녀/,/경제|금전|용돈|돈을|수급|생계|저축|지출|통장|부채|빚/,/주거|자택|집에서|집에|거주|자취|공동생활|그룹홈|입소|숙소|이사/,/교육|학교|학력|졸업|공부|학원|자격증/,/직업|취업|일자리|근무|직장|아르바이트|작업|일을/,/건강|병원|진료|혈압|당뇨|체중|통증|질환|검진/,/증상|환청|망상|우울|불안|기분|정서|감정|스트레스/,/약을|약물|복약|복용|투약|처방/,/요리|조리|식사|반찬|장보기|청소|빨래|정리/,/친구|동료|회원들|대인|관계|어울|대화/]);
+const GROUND_SKIP_WORD=/^(?:회원|태도|모습|능력|편임|있음|있었|보임|보이|부족|양호|원만|적극|협조|성실|어려|문제|욕구|필요|해당|사항|없음|과거|현재|최근|자신|스스|꾸준|다소|비교|대한|관련|상황|정도|경향|높음|낮음|좋음|잘함|있고|없고|하는|있는|없는|대해|위해|통해|때문|함께|이용|활용|사용|유지|향상|개선|증진|부분|전반|일상|생활|관리|지속|자주|가끔|매우|많이|조금|확인)$/;
+function groundWordsOf(t){return [...new Set(String(t||'').replace(/[“"][^”"]*[”"]/g,' ').split(/[^가-힣A-Za-z]+/).filter(w=>w.length>=2).map(w=>w.slice(0,2)).filter(w=>!GROUND_SKIP_WORD.test(w)))]}
+function noteCorpus(m){const sents=[];for(const {n} of noteSelection(m).used){const t=[n.title,n.body,n.content,n.counselorOpinion,n.result,n.intervention].filter(Boolean).join('\n');for(const s of t.split(/\r?\n|(?<=[.。!?])\s+/))if(clean(s))sents.push(s)}return{key:normKey(sents.join(' ')),sents}}
+function hasGround(line,corp){const ws=groundWordsOf(line);if(!ws.length)return true;if(ws.some(w=>corp.key.includes(w)))return true;
+ const G=groundSem(),gs=G.map((re,i)=>re.test(line)?i:-1).filter(i=>i>=0);if(!gs.length)return false;return corp.sents.some(s=>gs.some(i=>G[i].test(s)))}
+const GROUND_NA=/^(?:-|▪|∎|\s)*(?:해당\s*사항\s*없음|해당\s*없음|없음|특이\s*사항\s*없음|확인\s*필요|\(확인 필요\)|자료\s*없음|기록\s*없음)\.?$/;
+function groundingNotes(p,m,prevSW){const out=[];if(!p||!m)return out;const corp=noteCorpus(m);if(!corp.sents.length)return out;
+ const prev=prevSW instanceof Set?prevSW:new Set();
+ for(const [k,nm] of [['strength','강점'],['weakness','약점']])for(const x of (Array.isArray(p[k])?p[k]:String(p[k]||'').split('\n'))){const s=clean(typeof x==='string'?x:str(x));if(!s||GROUND_NA.test(s)||prev.has(s))continue;if(!hasGround(s,corp))out.push(`${nm} “${cut(s,40)}”: 체크한 상담일지에서 관련 기록을 찾지 못했음 — 근거가 있는지 확인하세요(내용은 바꾸지 않았음).`)}
+ (Array.isArray(p.psycho)?p.psycho:[]).forEach((t,i)=>{for(const line of String(t||'').split('\n')){const body=line.replace(/^\s*(?:[-▪∎■•]|\d+\.)\s*/,'').trim();if(!clean(body)||GROUND_NA.test(body))continue;
+  for(const s of body.split(/(?<=[.。])\s+/).map(x=>x.trim()).filter(Boolean))if(!GROUND_NA.test(s)&&!hasGround(s,corp))out.push(`심리사회 ${i+1}번(${cats[i]}) “${cut(s,40)}”: 체크한 상담일지에서 관련 기록을 찾지 못했음 — 근거가 있는지 확인하세요(내용은 바꾸지 않았음).`)}});
+ return out}
 function quoteFound(q,m){const words=String(q).split(/[\s,.!?~…]+/).map(w=>w.replace(/[^가-힣A-Za-z0-9]/g,'')).filter(w=>w.length>=2).map(w=>w.slice(0,2));if(words.length<2)return true;
  return noteSelection(m).used.some(({n})=>{const t=normKey([n.title,n.body,n.content,n.counselorOpinion,n.result,n.intervention].filter(Boolean).join(' '));return words.filter(w=>t.includes(w)).length/words.length>=0.6})}
 function keepFoundQuotes(text,m){const t=String(text??'');if(!/[“"]/.test(t))return t;
@@ -2340,6 +2386,7 @@ function styleEvaluation(e,goals,m){const acts=serviceEvidence(m),pool=noteSente
   styleEvalActivity(g);styleEvalResult(g,base,m,acts,pool);g.result=enforceVerdicts(g.result);
   // v3.21.50: AI가 좋게만 쓴 경우에 대비해, 상담일지의 거부·규칙 위반 같은 사건으로 판정과 방해 요인을 다시 확인한다.
   const incidentNotes=applyIncidents(g,base,m);
+  /* v3.30.0 판정 실적 대조(안내만) */try{for(const n of verdictEvidence(g,base,m,pool)){const key=(/“[^”]*”/.exec(n)||[''])[0];if(!aiFormatNotes.some(x=>x.includes('평가서 판정 '+key)))aiFormatNotes.push(n)}}catch(e){console.warn('verdictEvidence',e)}
   // v3.21.50: 상담일지에 없는 회원의 말(지어낸 말)은 뺀다.
   g.achMember=keepFoundQuotes(g.achMember,m);g.blockMember=keepFoundQuotes(g.blockMember,m);
   g.analysis=splitInlineDash(g.analysis);if(!evalPh(g.analysis)&&!isStyled(g.analysis))g.analysis=toDash(g.analysis.replace(/^\[[^\]]*\]\s*/,''));
@@ -4848,7 +4895,9 @@ async function runLocalAICore(mode,{skipChecks=false}={}){
   assertMemberAiSource(m,sourceFingerprint);assertNoForeignMemberText(m,working);
   const live=state.members.find(x=>x.id===currID);
   if(!live||live!==m)throw Error('회원 상태가 변경되어 문서를 적용하지 않았습니다.');
+  const prevSW=new Set([...(live.plan?.strength||[]),...(live.plan?.weakness||[])].map(x=>clean(str(x))).filter(Boolean)); // v3.30.0: 지난 계획서에서 이어 쓴 강점·약점은 근거 대조에서 뺌
   const committed=commitAIDocuments(live,working,mode);
+  if(mode!=='evaluation')try{for(const n of groundingNotes(live.plan,live,prevSW))goalAlignmentWarnings.push(n)}catch(e){console.warn('groundingNotes',e)} // v3.30.0: 지어낸 내용 대조(안내만)
   noteCheckMarks(live.plan,live.evaluation,reviewNotes); // v3.28.2: 본문에 남은 [확인 필요] 자리를 검토 의견에 모아 보여 줌
   // v3.26.3: 평가기간이 비어 있으면 문서 머리에 ‘미지정 ~ 미지정’이 찍혔다. AI에 알린 기간(체크한 상담일지 첫~마지막 날짜)으로 채우고 알린다.
   if(!live.periodStart||!live.periodEnd){const ds=noteSelection(live).used.map(x=>x.n.date).filter(d=>/^\d{4}-\d{2}-\d{2}$/.test(String(d||''))).sort();
