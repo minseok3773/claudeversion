@@ -86,6 +86,70 @@ async function printFile(title){
  return save(new Blob([html],{type:'text/html'}),title+'.html');
 }
 
-window.RehabHost={kind:'claude',name:'Claude(로그인한 내 계정)',ready,ask,save,printFile,maxBytes,bytes,
+// ---------- v3.31.0 웹페이지 저장: 로그인한 Claude 계정의 이 앱 저장 공간(db)에 자료를 둔다 ----------
+// 브라우저(localStorage)는 Claude 화면 안에서 막히거나 지워질 수 있어서, 자료를 claude.ai 쪽 저장 공간에 둔다.
+// 자리: data/users/<내 계정 id>/ — 그 사람만 읽고 쓸 수 있다(아티팩트 주인·다른 직원도 못 봄). 로그인은 claude.ai 로그인을 그대로 쓴다.
+// 문서 하나는 256KB까지라 회원마다 나누고, 긴 회원 자료는 다시 조각(CHUNK 글자)으로 나눈다. 바뀐 조각만 다시 쓴다.
+const CHUNK=40000,HEAD='rehab_head',STORE_VER=1;
+let dbNs=null,userId=null;
+const storeReady=Promise.all([C.use('db').catch(()=>null),C.use('user').catch(()=>null)]).then(async([d,u])=>{
+ dbNs=d||null;try{userId=u&&typeof u.id==='function'?await u.id():null}catch{userId=null}
+}).catch(()=>{});
+function hash(s){let h=0x811c9dc5;for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,0x01000193)>>>0}return h.toString(16).padStart(8,'0')+':'+s.length}
+const safeSeg=s=>String(s||'').replace(/[^A-Za-z0-9_-]/g,'_').slice(0,60)||'x';
+const withTimeout=(p,ms,what)=>Promise.race([p,new Promise((_,rej)=>setTimeout(()=>{const e=Error(what+' 응답이 없습니다(시간 초과).');e.code='timeout';rej(e)},ms))]);
+let lastRev=null,known=new Map(),saving=Promise.resolve();
+const col=()=>dbNs.collection('data/users/'+userId);
+async function retry(fn){try{return await fn()}catch(e){if(e&&e.code==='unavailable'){await new Promise(r=>setTimeout(r,400+Math.random()*600));return fn()}throw e}}
+function storeErr(e){const c=e&&e.code||'';const err=Error(c==='quota_exceeded'?'웹페이지 저장 공간이 가득 찼습니다. 오래된 회원 자료를 백업한 뒤 지워 주세요.':c==='revoked'?'이 화면의 저장 권한이 끊겼습니다. 화면을 새로 고쳐 주세요.':c==='timeout'?String(e.message):c==='invalid_argument'?'웹페이지에 저장할 권한이 없거나 자료 형식이 맞지 않습니다.':'웹페이지 저장 실패: '+String(e&&e.message||c||'알 수 없는 오류').slice(0,150));err.code=c||'unknown';return err}
+// 저장 공간을 쓸 수 있는지: claude.ai에 로그인한 상태로 이 아티팩트를 열었을 때만 true
+async function storeAvailable(){await storeReady;return !!(dbNs&&userId)}
+// 불러오기: {ok:true, raw:JSON 글|null, savedAt} 또는 {ok:false, reason}
+async function storeLoad(){
+ if(!await storeAvailable())return {ok:false,reason:'unavailable'};
+ try{
+  const h=await withTimeout(retry(()=>col().doc(HEAD).get()),15000,'웹페이지 저장 공간');
+  if(!h.exists){lastRev=0;known=new Map();return {ok:true,raw:null}}
+  const head=h.data()||{};const pieces=Array.isArray(head.pieces)?head.pieces:[];
+  const keys=[];for(const p of pieces)for(const [i,hh] of (p.h||[]).entries())keys.push([p.key+'_'+i,hh]);
+  const got=new Map();
+  for(let i=0;i<keys.length;i+=6){await Promise.all(keys.slice(i,i+6).map(async([k,hh])=>{const s=await withTimeout(retry(()=>col().doc(k).get()),15000,'웹페이지 저장 공간');const txt=s.exists?String(s.data()?.s??''):null;if(txt==null||hash(txt)!==hh){const e=Error('저장된 자료 조각이 맞지 않습니다('+k+').');e.code='damaged';throw e}got.set(k,txt)}))}
+  const text=p=>(p.h||[]).map((_,i)=>got.get(p.key+'_'+i)).join('');
+  const metaP=pieces.find(p=>p.key==='meta');const meta=metaP?JSON.parse(text(metaP)):{};
+  meta.members=pieces.filter(p=>p.key!=='meta').map(p=>JSON.parse(text(p)));
+  lastRev=Number(head.rev)||0;known=new Map(keys);
+  return {ok:true,raw:JSON.stringify(meta),savedAt:String(head.savedAt||'')};
+ }catch(e){return {ok:false,reason:e&&e.code==='damaged'?'damaged':'error',message:storeErr(e).message}}
+}
+function splitPieces(obj){
+ const {members,...meta}=obj||{};const out=[['meta',JSON.stringify(meta)]];const used=new Set(['meta']);
+ (Array.isArray(members)?members:[]).forEach((m,i)=>{let k='m_'+safeSeg(m&&m.id);if(used.has(k))k+='_'+i;used.add(k);out.push([k,JSON.stringify(m)])});
+ return out.map(([key,s])=>{const parts=[];for(let i=0;i<s.length||i===0;i+=CHUNK)parts.push(s.slice(i,i+CHUNK));return {key,parts,h:parts.map(hash)}});
+}
+async function storeSaveNow(obj,opts){
+ if(!await storeAvailable()){const e=Error('웹페이지 저장 공간을 쓸 수 없습니다. claude.ai에 로그인한 상태로 열어 주세요.');e.code='unavailable';throw e}
+ const pieces=splitPieces(obj);
+ try{
+  const cur=await withTimeout(retry(()=>col().doc(HEAD).get()),15000,'웹페이지 저장 공간');
+  const curRev=cur.exists?Number(cur.data()?.rev)||0:0;
+  if(!(opts&&opts.force)&&lastRev!=null&&curRev!==lastRev){const e=Error('다른 창이나 다른 컴퓨터에서 먼저 저장한 자료가 있습니다. 덮어쓰지 않으려고 저장을 멈췄습니다.');e.code='conflict';throw e}
+  const prevKeys=new Set(known.keys());const next=new Map();const todo=[];
+  for(const p of pieces)p.parts.forEach((s,i)=>{const k=p.key+'_'+i;next.set(k,p.h[i]);if(known.get(k)!==p.h[i])todo.push([k,s])});
+  for(let i=0;i<todo.length;i+=4)await Promise.all(todo.slice(i,i+4).map(([k,s])=>withTimeout(retry(()=>col().doc(k).set({s})),30000,'웹페이지 저장 공간')));
+  const rev=curRev+1;
+  await withTimeout(retry(()=>col().doc(HEAD).set({v:STORE_VER,rev,savedAt:new Date().toISOString(),pieces:pieces.map(p=>({key:p.key,h:p.h}))})),30000,'웹페이지 저장 공간');
+  lastRev=rev;known=next;
+  for(const k of prevKeys)if(!next.has(k))try{await col().doc(k).delete()}catch{}
+  return {ok:true,rev,written:todo.length};
+ }catch(e){throw e&&e.code==='conflict'?e:storeErr(e)}
+}
+// 저장은 한 번에 하나씩(같은 문서에 겹쳐 쓰지 않게) 차례로
+function storeSave(obj,opts){const p=saving.then(()=>storeSaveNow(obj,opts));saving=p.then(()=>{},()=>{});return p}
+async function storeClear(){if(!await storeAvailable())return false;
+ const run=async()=>{try{const h=await col().doc(HEAD).get();const keys=new Set(known.keys());if(h.exists)for(const p of (h.data()?.pieces||[]))(p.h||[]).forEach((_,i)=>keys.add(p.key+'_'+i));await col().doc(HEAD).delete();for(const k of keys)try{await col().doc(k).delete()}catch{}lastRev=0;known=new Map();return true}catch{return false}};
+ const p=saving.then(run);saving=p.then(()=>{},()=>{});return p}
+const store={available:storeAvailable,load:storeLoad,save:storeSave,clear:storeClear,where:'웹페이지(내 Claude 계정)'};
+
+window.RehabHost={kind:'claude',name:'Claude(로그인한 내 계정)',ready,ask,save,printFile,maxBytes,bytes,store,
  available:()=>!!sampleFn,canSave:()=>!!downloadsNs};
 })();
