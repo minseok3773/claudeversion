@@ -148,7 +148,7 @@ function storeSave(obj,opts){const p=saving.then(()=>storeSaveNow(obj,opts));sav
 async function storeClear(){if(!await storeAvailable())return false;
  const run=async()=>{try{const h=await col().doc(HEAD).get();const keys=new Set(known.keys());if(h.exists)for(const p of (h.data()?.pieces||[]))(p.h||[]).forEach((_,i)=>keys.add(p.key+'_'+i));await col().doc(HEAD).delete();for(const k of keys)try{await col().doc(k).delete()}catch{}lastRev=0;known=new Map();return true}catch{return false}};
  const p=saving.then(run);saving=p.then(()=>{},()=>{});return p}
-const store={available:storeAvailable,load:storeLoad,save:storeSave,clear:storeClear,where:'웹페이지(내 Claude 계정)'};
+const store={available:storeAvailable,load:storeLoad,save:storeSave,clear:storeClear,where:'웹페이지(내 Claude 계정)',label:'내 Claude 계정'};
 
 window.RehabHost={kind:'claude',name:'Claude(로그인한 내 계정)',ready,ask,save,printFile,maxBytes,bytes,store,
  available:()=>!!sampleFn,canSave:()=>!!downloadsNs};

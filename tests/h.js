@@ -2,7 +2,7 @@
 const {JSDOM}=require('jsdom');const fs=require('fs');const path=require('path');
 const KEY='sehuim_rehab_offline_v1';
 function fakeResponse(data,status=200){const text=typeof data==='string'?data:JSON.stringify(data);return{ok:status>=200&&status<300,status,text:async()=>text,json:async()=>JSON.parse(text),headers:{get:()=>null}}}
-function boot(dir,{stored,confirmFn,ai,storage,pdf,aiStatus,guidance,research,host}={}){
+function boot(dir,{stored,confirmFn,ai,storage,pdf,aiStatus,guidance,research,host,store,session}={}){
  // v3.23.8: 예전 시험은 Gemini 단계별 요청을 살핀다. Claude와 같은 요청문 1회 방식은 storage에 rehab_gemini_oneshot_v1:'on'을 넣어 시험한다.
  storage={rehab_gemini_oneshot_v1:'off',...(storage||{})};
  let html=fs.readFileSync(path.join(dir,'forms.html'),'utf8').replace('<script src="app.js" defer></script>','');
@@ -22,6 +22,8 @@ function boot(dir,{stored,confirmFn,ai,storage,pdf,aiStatus,guidance,research,ho
   if(u.endsWith('/api/auth'))return fakeResponse({ok:true});
   if(u.endsWith('/api/clinical-guidance')){const body=JSON.parse(opts.body||'{}');guidanceCalls.push(body);const r=typeof guidance==='function'?await guidance(body):{status:404,data:{error:'x'}};return fakeResponse(r.data,r.status||200)}
   if(u.endsWith('/api/research')){const body=JSON.parse(opts.body||'{}');researchCalls.push(body);const r=typeof research==='function'?await research(body):{status:404,data:{error:'not found'}};return fakeResponse(r.data,r.status||200)}
+  // v3.31.0 웹페이지 저장 시험: store(body)가 있으면 /api/store를 그 함수로(가짜 서버) 보낸다.
+  if(u.endsWith('/api/store')&&store){const r=await store(JSON.parse(opts.body||'{}'));return fakeResponse(r.data,r.status||200)}
   if(u.endsWith('/api/pdf-extract')){const body=JSON.parse(opts.body||'{}');const r=pdf?await pdf(body):{status:404,data:{error:'no pdf'}};return fakeResponse(r.data,r.status||200)}
   if(u.endsWith('/api/generate')){const body=JSON.parse(opts.body||'{}');prompts.push(body);if(aiStatus){const st=aiStatus(body);if(st)return fakeResponse(st.data,st.status)}const out=ai?ai(body):{};return fakeResponse({text:typeof out==='string'?out:JSON.stringify(out),usage:{input:100,output:100,total:200},model:'gemini-3.1-flash-lite'})}
   return fakeResponse({error:'not found'},404)};
@@ -32,6 +34,8 @@ function boot(dir,{stored,confirmFn,ai,storage,pdf,aiStatus,guidance,research,ho
  if(guidance!==undefined)w.__guidance=guidance;
  // v3.28.0 Claude판 시험: host={sample,downloads,app,db,user} 이면 claude.ai 화면처럼 window.claude를 만들고 claude-host.js를 먼저 싣는다(app은 Claude판으로 바꾼 app.js 글).
  if(host){w.claude={use:async n=>n==='sample'?(host.sample||null):n==='downloads'?(host.downloads||null):n==='db'?(host.db||null):n==='user'?(host.user||null):null};w.eval(fs.readFileSync(path.join(dir,'claude-host.js'),'utf8'))}
+ // v3.31.0 Vercel 웹페이지 저장 시험: store가 있으면 web-store.js를 싣는다(브라우저 암호화는 Node webcrypto를 빌려 씀).
+ if(store&&!host){const wc=require('crypto').webcrypto;Object.defineProperty(w,'crypto',{value:wc,configurable:true});w.TextEncoder=TextEncoder;w.TextDecoder=TextDecoder;if(session)for(const [k,v] of Object.entries(session))w.sessionStorage.setItem(k,v);w.eval(fs.readFileSync(path.join(dir,'web-store.js'),'utf8'))}
  const src=(host&&host.app||fs.readFileSync(path.join(dir,'app.js'),'utf8'))+'\n;window.__ev=(s)=>eval(s);';
  w.eval(src);
  const ev=s=>w.__ev(s);
