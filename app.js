@@ -4,7 +4,7 @@ const KEY='sehuim_rehab_offline_v1';
 // v3.28.0 Claude판: claude.ai 아티팩트로 열면 claude-host.js가 window.RehabHost를 만든다. 없으면(Vercel 사이트) 예전 그대로.
 const HOST=(typeof window!=='undefined'&&window.RehabHost&&window.RehabHost.kind==='claude')?window.RehabHost:null;
 // v3.31.0 Claude판 웹페이지 저장: 로그인한 Claude 계정의 저장 공간(claude-host.js store)에 둔다. Vercel 사이트는 WEB=null이라 예전처럼 브라우저 저장.
-// Vercel 사이트는 web-store.js(직원별 로그인·암호화 저장)가 있으면 같은 방식으로 쓴다.
+// Vercel 사이트는 web-store.js(기관 접속 코드로 들어오는 공용 저장)가 있으면 같은 방식으로 쓴다.
 const WEB=HOST&&HOST.store?HOST.store:((typeof window!=='undefined'&&window.RehabWebStore)||null);
 let webMode=false,webLoading=!!WEB&&(typeof WEB.quick!=='function'||WEB.quick()),webSaving=false,webPending=false,webErrWarned=false,webSavedAt='',webNote='';
 const saveWhere=()=>webMode?(WEB.where||'웹페이지'):'이 브라우저';
@@ -3507,7 +3507,7 @@ document.addEventListener('change',ev=>{const t=ev.target;if((t.dataset.bind||t.
  if(t.id==='refInAI'){state.refInAI=t.checked;persist();paint();return}
  if(t.id==='webSearch'){state.webSearch=t.checked;proWeb.clear();persist();paint();return} // v3.21.66: 최신 전문자료 찾기 켜기·끄기(기본 켬)
  if(t.id==='memberPicker'){if(legacyDraftMemberId===member().id&&(clean(legacyDraft?.text)||clean(legacyFormToText(legacyDraft?.type,legacyDraft?.structured?.[legacyDraft?.type])))&&!confirm('과거 문서 입력 중인 내용이 저장되지 않았을 수 있습니다. 회원을 변경하시겠습니까?')){t.value=state.memberId;return}state.memberId=t.value;legacyDraft=null;legacyDraftMemberId=null;persist();paint();return}
- if(t.id==='autosave'&&webMode){if(t.checked){if(!confirm(webLabel()+'의 웹페이지 저장 공간에 상담·계획·평가 내용을 저장합니다. 나만 볼 수 있습니다. 계속하시겠습니까?')){t.checked=false;return}state.save=true;persist();flushPersist()}else{if(!confirm('웹페이지에 저장된 자료를 지우고 저장을 끕니다. 백업을 받으셨습니까?')){t.checked=true;return}state.save=false;persistBlocked=false;loadWarning='';WEB.clear()}paint();return}
+ if(t.id==='autosave'&&webMode){if(t.checked){if(!confirm(webLabel()+'의 웹페이지 저장 공간에 상담·계획·평가 내용을 저장합니다. 나만 볼 수 있습니다. 계속하시겠습니까?')){t.checked=false;return}state.save=true;persist();flushPersist()}else if(WEB.shared){if(!confirm('이 화면에서 웹페이지 저장을 멈춥니다. 공용 저장소의 기록은 지우지 않습니다. 계속하시겠습니까?')){t.checked=true;return}state.save=false;persistBlocked=false;loadWarning=''}else{if(!confirm('웹페이지에 저장된 자료를 지우고 저장을 끕니다. 백업을 받으셨습니까?')){t.checked=true;return}state.save=false;persistBlocked=false;loadWarning='';WEB.clear()}paint();return}
  if(t.id==='autosave'){if(t.checked){if(!confirm('이 브라우저에 상담·계획·평가 내용이 평문으로 저장됩니다. 공용 PC가 아니고, 기기 사용자가 본인뿐일 때만 사용하세요. 계속하시겠습니까?')){t.checked=false;return}state.save=true;try{lastOwnStorageValue=localStorage.getItem(KEY)}catch{};flushPersist()}else{if(!confirm('브라우저에 저장된 데이터를 삭제하고 저장 기능을 끕니다. 백업을 받으셨습니까?')){t.checked=true;return}state.save=false;persistBlocked=false;loadWarning='';try{localStorage.removeItem(KEY);localStorage.removeItem(KEY+'_corrupt');lastOwnStorageValue=null}catch{}}paint();return}
  if(t.dataset.bind){setProp(member(),t.dataset.bind,t.value);if(/^notes\.\d+\./.test(t.dataset.bind)){const i=Number(t.dataset.bind.split('.')[1]);if(NOTE_FIELDS.includes(t.dataset.bind.split('.')[2]))updateNoteBody(member(),i);refreshNoteListRow(i)}if(t.dataset.bind==='plan.memberVoice')autoNeedFromVoice(member(),'member');if(t.dataset.bind==='plan.familyVoice')autoNeedFromVoice(member(),'family');persist()}});
 document.addEventListener('click',async ev=>{const b=ev.target.closest('[data-act]');if(!b)return;const action=b.dataset.act;if(aiWorking&&action!=='ai-cancel')return;if(aiDiag.busy&&/^(ai-run-|doctor-generate$)/.test(action))return;const m=member();switch(action){
@@ -4987,7 +4987,11 @@ async function webInit(){let r;try{r=await WEB.load()}catch(e){r={ok:false,reaso
  webMode=true;
  if(!r.ok){persistBlocked=true;state.save=true;loadWarning='웹페이지에 저장된 자료를 읽지 못했습니다('+(r.message||r.reason)+'). 저장된 자료를 덮어쓰지 않도록 저장을 멈췄습니다. 화면을 새로 고쳐 다시 시도해 주세요.';paint();return}
  const hadLocal=state.save&&!persistBlocked&&state.members.some(m=>m.notes.length||clean(m.plan?.opinion));
- if(r.raw){const view=state.view;persistBlocked=false;loadWarning='';loadSaved(r.raw);state.view=view;dirty=false;changedSinceBackup=false;webSavedAt=r.savedAt?new Date(r.savedAt).toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit'}):'';paint();return}
+ if(r.raw){const view=state.view;const localOnly=hadLocal?state.members.slice():[];persistBlocked=false;loadWarning='';loadSaved(r.raw);state.view=view;dirty=false;changedSinceBackup=false;webSavedAt=r.savedAt?new Date(r.savedAt).toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit'}):'';paint();
+  // 공용 저장소: 이 브라우저에만 있던 회원이 있으면 더할지 묻는다(같은 회원은 웹 자료를 따름).
+  if(WEB.shared&&localOnly.length){const ids=new Set(state.members.map(m=>m.id));const add=localOnly.filter(m=>!ids.has(m.id)&&(m.notes.length||clean(m.plan?.opinion)));
+   if(add.length&&confirm(`이 브라우저에만 있는 회원 ${add.length}명(${add.slice(0,5).map(m=>m.label).join(', ')}${add.length>5?' 등':''})이 있습니다. 공용 저장소에 더할까요?`)){state.members.push(...add);persist();flushPersist();paint()}}
+  return}
  // 웹에 아직 자료가 없음: 처음 쓰는 경우 저장을 켜 두고, 이 브라우저에 있던 자료가 있으면 웹으로 옮긴다.
  state.save=true;persistBlocked=false;loadWarning='';
  if(hadLocal||dirty){persist();flushPersist();webNote='이 브라우저에 있던 자료를 '+saveWhere()+' 저장 공간으로 옮겼습니다.'}

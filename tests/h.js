@@ -2,7 +2,7 @@
 const {JSDOM}=require('jsdom');const fs=require('fs');const path=require('path');
 const KEY='sehuim_rehab_offline_v1';
 function fakeResponse(data,status=200){const text=typeof data==='string'?data:JSON.stringify(data);return{ok:status>=200&&status<300,status,text:async()=>text,json:async()=>JSON.parse(text),headers:{get:()=>null}}}
-function boot(dir,{stored,confirmFn,ai,storage,pdf,aiStatus,guidance,research,host,store,session}={}){
+function boot(dir,{stored,confirmFn,ai,storage,pdf,aiStatus,guidance,research,host,store,session,auth}={}){
  // v3.23.8: 예전 시험은 Gemini 단계별 요청을 살핀다. Claude와 같은 요청문 1회 방식은 storage에 rehab_gemini_oneshot_v1:'on'을 넣어 시험한다.
  storage={rehab_gemini_oneshot_v1:'off',...(storage||{})};
  let html=fs.readFileSync(path.join(dir,'forms.html'),'utf8').replace('<script src="app.js" defer></script>','');
@@ -19,7 +19,7 @@ function boot(dir,{stored,confirmFn,ai,storage,pdf,aiStatus,guidance,research,ho
  w.HTMLAnchorElement.prototype.click=function(){logs.push(['download',this.download||''])};
  w.fetch=async(url,opts={})=>{const u=String(url);
   if(u.endsWith('/api/status'))return fakeResponse({configured:true,authenticated:true});
-  if(u.endsWith('/api/auth'))return fakeResponse({ok:true});
+  if(u.endsWith('/api/auth')){if(auth){const r=await auth(JSON.parse(opts.body||'{}'));return fakeResponse(r.data,r.status||200)}return fakeResponse({ok:true})}
   if(u.endsWith('/api/clinical-guidance')){const body=JSON.parse(opts.body||'{}');guidanceCalls.push(body);const r=typeof guidance==='function'?await guidance(body):{status:404,data:{error:'x'}};return fakeResponse(r.data,r.status||200)}
   if(u.endsWith('/api/research')){const body=JSON.parse(opts.body||'{}');researchCalls.push(body);const r=typeof research==='function'?await research(body):{status:404,data:{error:'not found'}};return fakeResponse(r.data,r.status||200)}
   // v3.31.0 웹페이지 저장 시험: store(body)가 있으면 /api/store를 그 함수로(가짜 서버) 보낸다.
