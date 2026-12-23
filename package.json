@@ -1,15 +1,16 @@
 {
   "name": "rehab-plan-eval",
-  "version": "3.30.0",
+  "version": "3.31.0",
   "private": true,
   "description": "정신재활시설 재활계획서·재활평가서 작성 도구 (PDF 글자 뽑기용 의존성)",
   "scripts": {
     "test": "node tests/run-all.js"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=22"
   },
   "dependencies": {
+    "@vercel/blob": "3.0.1",
     "pdf-parse": "1.1.1"
   }
 }

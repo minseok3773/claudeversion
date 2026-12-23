@@ -3,9 +3,15 @@
 const KEY='sehuim_rehab_offline_v1';
 // v3.28.0 Claude판: claude.ai 아티팩트로 열면 claude-host.js가 window.RehabHost를 만든다. 없으면(Vercel 사이트) 예전 그대로.
 const HOST=(typeof window!=='undefined'&&window.RehabHost&&window.RehabHost.kind==='claude')?window.RehabHost:null;
+// v3.31.0 Claude판 웹페이지 저장: 로그인한 Claude 계정의 저장 공간(claude-host.js store)에 둔다. Vercel 사이트는 WEB=null이라 예전처럼 브라우저 저장.
+// Vercel 사이트는 web-store.js(기관 접속 코드로 들어오는 공용 저장)가 있으면 같은 방식으로 쓴다.
+const WEB=HOST&&HOST.store?HOST.store:((typeof window!=='undefined'&&window.RehabWebStore)||null);
+let webMode=false,webLoading=!!WEB&&(typeof WEB.quick!=='function'||WEB.quick()),webSaving=false,webPending=false,webErrWarned=false,webSavedAt='',webNote='';
+const saveWhere=()=>webMode?(WEB.where||'웹페이지'):'이 브라우저';
+const webLabel=()=>(WEB&&WEB.label)||'내 Claude 계정';
 const uiConfirm=msg=>(typeof window!=='undefined'&&typeof window.uiConfirm==='function')?window.uiConfirm(msg):Promise.resolve(confirm(msg));
 const AI_NAME=HOST?'Claude':'Gemini';
-const APP_RELEASE='3.30.0-final';
+const APP_RELEASE='3.31.0-web-save';
 const $=(s,root=document)=>root.querySelector(s);
 const escapeHtml=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const clean=s=>String(s??'').trim();
@@ -266,8 +272,8 @@ let lastOwnStorageValue=null;
 function keepCorrupt(raw){try{if(localStorage.getItem(KEY+'_corrupt')==null)localStorage.setItem(KEY+'_corrupt',raw)}catch{}}
 function truncNotes(list){const c={members:0,notes:0,learning:0,archive:0,manual:0,legacy:0};const ms=Array.isArray(list)?list:[];if(ms.length>1000)c.members=ms.length-1000;for(const m of ms.slice(0,1000)){if(!isObj(m))continue;const over=(a,n)=>Array.isArray(a)&&a.length>n?a.length-n:0;c.notes+=over(m.notes,500);c.learning+=over(m.learningRecords,40);c.archive+=over(m.planArchive,5);c.legacy+=over(m.legacyDocs,LEGACY_MAX);c.manual+=over(m.activityManual,100)}return c}
 function truncText(c,refs,dict){const names={members:'회원',notes:'상담일지',learning:'학습 기록',archive:'이전 계획',manual:'직접 추가 활동',legacy:'과거 재활문서'};const out=Object.entries(c).filter(([,v])=>v>0).map(([k,v])=>`${names[k]} ${v}건`);if(Array.isArray(refs)&&refs.length>REFERENCE_MAX)out.push(`전문자료 ${refs.length-REFERENCE_MAX}건`);if(Array.isArray(dict)&&dict.length>1000)out.push(`표현 사전 ${dict.length-1000}건`);return out.length?'상한 초과로 제외: '+out.join(', '):''}
-function loadSaved(){
- let raw=null;try{raw=localStorage.getItem(KEY)}catch{return}
+function loadSaved(rawIn){
+ let raw=null;if(typeof rawIn==='string')raw=rawIn;else try{raw=localStorage.getItem(KEY)}catch{return}
  lastOwnStorageValue=raw;
  if(!raw)return;
  let saved;
@@ -299,10 +305,18 @@ function setProp(o,path,value){const keys=path.split('.');const k=keys.pop();let
 // ---------- 저장 (디바운스 · 1회 경고 · 이탈 경고) ----------
 let persistTimer=0,quotaWarned=false,dirty=false,lastBackupAt='',saveFailed=false,changedSinceBackup=false,importUndo=null,dataVersion=0;
 function updateSavePill(){const el=document.getElementById('savePill');if(!el)return;const undo=document.getElementById('undoImport');if(undo)undo.hidden=!importUndo;
- if(state.save&&(saveFailed||persistBlocked)){el.textContent=persistBlocked?'브라우저 저장 보류 · 원본 보호 중':'브라우저 저장 실패 · 백업 필요';el.className='save-pill save-err';el.title=persistBlocked?'불러오기 문제로 기존 저장본을 덮어쓰지 않습니다. 백업 후 저장 재개를 누르세요.':'저장 공간 부족 또는 차단. 백업 파일을 내려받으세요.';return}
+ if(state.save&&(saveFailed||persistBlocked)){const W=webMode?'웹페이지':'브라우저';el.textContent=persistBlocked?W+' 저장 보류 · 원본 보호 중':W+' 저장 실패 · 백업 필요';el.className='save-pill save-err';el.title=persistBlocked?'불러오기 문제로 기존 저장본을 덮어쓰지 않습니다. 백업 후 저장 재개를 누르세요.':'저장 공간 부족 또는 차단. 백업 파일을 내려받으세요.';return}
+ if(webLoading){el.textContent='웹페이지 자료 불러오는 중…';el.className='save-pill save-warn';el.title=webLabel()+'에 저장된 자료를 불러오고 있습니다.';return}
+ if(webMode){el.textContent=state.save?(webSaving||dirty?'웹페이지 저장 중…':'웹페이지에 저장됨'+(webSavedAt?' '+webSavedAt:'')):'웹페이지 저장 꺼짐';el.className='save-pill '+(state.save&&!dirty&&!webSaving?'save-ok':'save-warn');el.title=state.save?'로그인한 '+webLabel()+'의 웹페이지 저장 공간에 저장합니다. 나만 볼 수 있고, 다른 컴퓨터에서 같은 계정으로 열어도 이어서 씁니다.':'저장이 꺼져 있습니다. 새로 고치면 변경 내용이 사라질 수 있습니다.';return}
  const pieces=state.save?(dirty?'브라우저 저장 대기':'브라우저 임시 저장 켜짐'):'브라우저 저장 꺼짐';el.textContent=pieces+(lastBackupAt?(changedSinceBackup?' · 백업 이후 변경 있음':' · 백업 내려받음'):' · 백업 별도 필요');el.className='save-pill '+(state.save&&!dirty?'save-ok':'save-warn');el.title=state.save?'이 PC 브라우저에 평문 임시 저장합니다. 암호화 백업을 별도로 보관하세요.':'브라우저를 닫거나 새로고침하면 변경 내용이 사라질 수 있습니다. 먼저 백업을 내려받으세요.';}
-function flushPersist(){clearTimeout(persistTimer);if(!state.save||persistBlocked)return false;try{const current=localStorage.getItem(KEY);if(lastOwnStorageValue!==current){persistBlocked=true;loadWarning='다른 창이나 탭에서 저장 데이터가 변경되었습니다. 데이터 충돌 방지를 위해 이 창의 자동 저장을 중단했습니다. 이 창 자료를 암호화 백업한 뒤 새로고침하세요.';updateSavePill();return false}const serialized=JSON.stringify({members:state.members,memberId:state.memberId,save:true,references:state.references,activityDict:state.activityDict,writerProfiles:state.writerProfiles,writerId:state.writerId,refInAI:state.refInAI===true,refAuto60:true,webSearch:state.webSearch===true,webAuto66:true,piiGlobal:state.piiGlobal||''});localStorage.setItem(KEY,serialized);if(localStorage.getItem(KEY)!==serialized)throw Error('저장 결과를 확인할 수 없습니다.');lastOwnStorageValue=serialized;dirty=false;saveFailed=false;updateSavePill();return true}catch(e){saveFailed=true;updateSavePill();if(!quotaWarned){quotaWarned=true;alert('브라우저 저장 공간이 부족하거나 저장이 차단되었습니다. 백업 파일을 내려받으세요. (이 경고는 한 번만 표시됩니다)')}return false}}
-function persist(){dirty=true;changedSinceBackup=true;dataVersion++;updateSavePill();if(!state.save||persistBlocked)return;clearTimeout(persistTimer);persistTimer=setTimeout(flushPersist,400)}
+function saveObject(){return {members:state.members,memberId:state.memberId,save:true,references:state.references,activityDict:state.activityDict,writerProfiles:state.writerProfiles,writerId:state.writerId,refInAI:state.refInAI===true,refAuto60:true,webSearch:state.webSearch===true,webAuto66:true,piiGlobal:state.piiGlobal||''}}
+// v3.31.0 웹페이지 저장: 기다리지 않고 보내고, 끝나면 상단 저장 상태를 바꾼다. 저장 중에 또 바뀌면 끝난 뒤 한 번 더 보낸다.
+function webFlush(force){if(webSaving){webPending=true;return !saveFailed}
+ const v=dataVersion;webSaving=true;updateSavePill();
+ WEB.save(saveObject(),{force:!!force}).then(()=>{if(dataVersion===v)dirty=false;saveFailed=false;webSavedAt=new Date().toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit'})},e=>{saveFailed=true;if(e&&e.code==='conflict'){persistBlocked=true;loadWarning=e.message+' 이 창 자료를 암호화 백업한 뒤 새로 고쳐 주세요.';if(!document.hidden)paint()}else if(!webErrWarned){webErrWarned=true;alert((e&&e.message||'웹페이지 저장 실패')+'\n암호화 백업을 받아 두세요. (이 경고는 한 번만 표시됩니다)')}}).finally(()=>{webSaving=false;if(webPending&&!persistBlocked&&state.save){webPending=false;webFlush()}else webPending=false;updateSavePill()});
+ return !saveFailed}
+function flushPersist(force){clearTimeout(persistTimer);if(webLoading)return false;if(!state.save||persistBlocked)return false;if(webMode)return webFlush(force);try{const current=localStorage.getItem(KEY);if(lastOwnStorageValue!==current){persistBlocked=true;loadWarning='다른 창이나 탭에서 저장 데이터가 변경되었습니다. 데이터 충돌 방지를 위해 이 창의 자동 저장을 중단했습니다. 이 창 자료를 암호화 백업한 뒤 새로고침하세요.';updateSavePill();return false}const serialized=JSON.stringify(saveObject());localStorage.setItem(KEY,serialized);if(localStorage.getItem(KEY)!==serialized)throw Error('저장 결과를 확인할 수 없습니다.');lastOwnStorageValue=serialized;dirty=false;saveFailed=false;updateSavePill();return true}catch(e){saveFailed=true;updateSavePill();if(!quotaWarned){quotaWarned=true;alert('브라우저 저장 공간이 부족하거나 저장이 차단되었습니다. 백업 파일을 내려받으세요. (이 경고는 한 번만 표시됩니다)')}return false}}
+function persist(){dirty=true;changedSinceBackup=true;dataVersion++;updateSavePill();if(!state.save||persistBlocked)return;clearTimeout(persistTimer);persistTimer=setTimeout(flushPersist,webMode?1500:400)}
 // 문서별 명시적 저장: 자동저장이 켜져 있어도 즉시 쓰고 저장 결과를 직접 확인한다.
 // 기존 기록을 자동 덮어쓰지 않으며, 브라우저 저장이 불가능하면 성공 메시지를 표시하지 않는다.
 // 계획서 저장 -> 연결된 미확정 평가서의 목표/활동/성과기준만 단방향 갱신.
@@ -366,19 +380,19 @@ function saveCurrentDocument(mode){
  if(state.view!==mode){tell('현재 편집 화면과 저장 대상이 일치하지 않습니다.',false);return false}
  if(persistBlocked){tell('저장 보류 중: 다른 탭에서 자료가 변경되었거나 불러오기 오류가 있습니다. 암호화 백업 후 충돌을 해결하세요.',false);return false}
  if(!state.save){
-   if(!confirm('이 PC 브라우저에 문서가 평문으로 저장됩니다. 공용 PC가 아니며 현재 브라우저에서 저장해도 괜찮습니까?')){tell('저장을 취소했습니다. 저장되지 않았습니다.',false);return false}
+   if(!confirm(webMode?webLabel()+'의 웹페이지 저장 공간에 저장합니다(나만 볼 수 있음). 저장할까요?':'이 PC 브라우저에 문서가 평문으로 저장됩니다. 공용 PC가 아니며 현재 브라우저에서 저장해도 괜찮습니까?')){tell('저장을 취소했습니다. 저장되지 않았습니다.',false);return false}
    state.save=true;const opt=$('#autosave');if(opt)opt.checked=true;
  }
  const sync=mode==='plan'?syncDraftEvaluationFromPlan(member()):{updated:0,criteria:0};
  if(mode==='plan')bankRecordPlan(member(),member().plan); // v3.21.57: 저장한 계획서의 장기목표·강점·약점을 보관함에 남김
  persist();
  const ok=flushPersist();
- if(ok){const name=mode==='plan'?'재활계획서':'재활평가서';const msg=sync.updated?` · 연결된 미확정 평가서 목표 ${sync.updated}건 자동 반영${sync.criteria?' (변경된 성과기준은 실적·달성도 재검토 필요)':''}`:'';tell(name+' 저장 완료 · '+new Date().toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit',second:'2-digit'})+' (이 브라우저에 저장됨)'+msg,true);return true}
+ if(ok){const name=mode==='plan'?'재활계획서':'재활평가서';const msg=sync.updated?` · 연결된 미확정 평가서 목표 ${sync.updated}건 자동 반영${sync.criteria?' (변경된 성과기준은 실적·달성도 재검토 필요)':''}`:'';tell(name+' 저장 완료 · '+new Date().toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit',second:'2-digit'})+(webMode?' (웹페이지에 저장 중)':' (이 브라우저에 저장됨)')+msg,true);return true}
  tell('저장되지 않았습니다. 상단 저장 상태를 확인하고, 암호화 백업을 먼저 받으세요.',false);return false;
 }
-window.addEventListener('beforeunload',e=>{flushPersist();if(dirty){e.preventDefault();e.returnValue=''}});
+window.addEventListener('beforeunload',e=>{flushPersist();if(dirty||webSaving){e.preventDefault();e.returnValue=''}});
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')flushPersist()});
-window.addEventListener('storage',ev=>{if(ev.key!==KEY||!state.save||persistBlocked)return;if(ev.newValue===lastOwnStorageValue)return;persistBlocked=true;loadWarning='같은 브라우저의 다른 창에서 자료가 변경되었습니다. 충돌을 방지하기 위해 이 창의 자동 저장을 중단했습니다. 현재 창의 자료를 암호화 백업 후 새로고침하세요.';updateSavePill();if(!document.hidden){paint();alert(loadWarning)}});
+window.addEventListener('storage',ev=>{if(webMode||ev.key!==KEY||!state.save||persistBlocked)return;if(ev.newValue===lastOwnStorageValue)return;persistBlocked=true;loadWarning='같은 브라우저의 다른 창에서 자료가 변경되었습니다. 충돌을 방지하기 위해 이 창의 자동 저장을 중단했습니다. 현재 창의 자료를 암호화 백업 후 새로고침하세요.';updateSavePill();if(!document.hidden){paint();alert(loadWarning)}});
 
 // ---------- 모달 입력창 (prompt 대체) ----------
 function askDialog({title,desc='',type='text',multiline=false,confirmText='확인',value=''}){return new Promise(res=>{const d=$('#dlg');d.innerHTML=`<form method="dialog"><h3 style="margin-top:0">${escapeHtml(title)}</h3><p class="muted">${escapeHtml(desc)}</p>${multiline?'<textarea id="dlgInput" class="big"></textarea>':`<input id="dlgInput" type="${type}" autocomplete="off">`}<div class="toolbar"><span class="grow"></span><button type="button" class="btn" id="dlgCancel">취소</button><button class="btn primary" id="dlgOk">${escapeHtml(confirmText)}</button></div></form>`;let done=false;const fin=v=>{if(done)return;done=true;try{d.close()}catch{}res(v)};$('#dlgCancel',d).onclick=()=>fin(null);d.oncancel=e=>{e.preventDefault();fin(null)};$('form',d).onsubmit=e=>{e.preventDefault();fin($('#dlgInput',d).value)};$('#dlgInput',d).value=value;d.showModal();$('#dlgInput',d).focus()})}
@@ -534,7 +548,7 @@ function safeImport(data){validateBackupLimits(data);const seen=new Set();const 
 // ---------- 화면 ----------
 let aiWorking=false,aiCancel=false,aiPreparing=false;
 const REF_FORM=['refTitle','refAuthor','refYear','refType','refLevel','refUrl','refBody'];let refDraft=null;
-function paint(){try{if(document.getElementById('refTitle')){refDraft={};for(const id of REF_FORM)refDraft[id]=document.getElementById(id)?.value??''}const m=member();$('#writerPicker').innerHTML=state.writerProfiles.map(w=>`<option value="${escapeHtml(w.id)}" ${w.id===writerId()?'selected':''}>${escapeHtml(w.name)}</option>`).join('');$('#writerPicker').disabled=aiWorking;$('#memberPicker').innerHTML=state.members.map(x=>`<option value="${escapeHtml(x.id)}" ${x.id===m.id?'selected':''}>${escapeHtml(x.label)}</option>`).join('');$('#memberPicker').disabled=aiWorking;$('#autosave').checked=state.save;/* v3.21.69: 메뉴를 하는 일에 따라 묶음 */const navGroups=[['기록',[['notes','상담일지 관리']]],['작성',[['ai','AI 자동작성'],['plan','재활계획서'],['evaluation','재활평가서'],['doctor','주치의편지']]],['자료·학습',[['legacy','과거 재활문서 관리'],['analysis','근거 분석'],['learning','AI 학습관리'],['references','전문자료 학습관리']]],['관리',[['backup','백업·관리']]]];$('#nav').innerHTML=navGroups.map(([g,items])=>`<div class="nav-group" role="group" aria-label="${g}"><span class="nav-group-label">${g}</span>${items.map(([id,title])=>`<button class="${state.view===id?'active':''}" data-act="navigate" data-view="${id}"${state.view===id?' aria-current="page"':''}>${title}</button>`).join('')}</div>`).join('');const html={notes:notesPage,doctor:doctorPage,legacy:legacyPage,analysis:analysisPage,ai:aiPage,plan:planPage,evaluation:evaluationPage,learning:learningPage,references:referencePage,backup:backupPage}[state.view](m);updateSavePill();$('#content').dataset.memberScope=m.id;$('#content').innerHTML=(!state.save?'<div class="alert noprint"><b>저장 꺼짐:</b> 이 브라우저에는 자동 저장되지 않습니다. 종료하기 전에 암호화 백업을 받거나 상단의 ‘이 브라우저에 저장’을 켜세요.</div>':'')+(loadWarning?`<div class="alert">${escapeHtml(loadWarning)}${persistBlocked?' <button class="btn small" data-act="unblock-save">백업 후 저장 재개</button>':''}</div>`:'')+html;if(refDraft&&document.getElementById('refTitle'))for(const id of REF_FORM){const el=document.getElementById(id);if(el&&refDraft[id]!=null)el.value=refDraft[id]}lockInputs();mountProSuggestions()}catch(e){$('#content').innerHTML=`<div class="alert"><b>화면 표시 중 오류:</b> ${escapeHtml(e.message)}<br>데이터는 메모리에 남아 있으니 백업을 먼저 내려받은 뒤 새로고침하세요.</div><button class="btn" data-act="export-enc">암호화 백업</button>`}}
+function paint(){try{if(document.getElementById('refTitle')){refDraft={};for(const id of REF_FORM)refDraft[id]=document.getElementById(id)?.value??''}const m=member();$('#writerPicker').innerHTML=state.writerProfiles.map(w=>`<option value="${escapeHtml(w.id)}" ${w.id===writerId()?'selected':''}>${escapeHtml(w.name)}</option>`).join('');$('#writerPicker').disabled=aiWorking;$('#memberPicker').innerHTML=state.members.map(x=>`<option value="${escapeHtml(x.id)}" ${x.id===m.id?'selected':''}>${escapeHtml(x.label)}</option>`).join('');$('#memberPicker').disabled=aiWorking;$('#autosave').checked=state.save;{const lb=$('#autosave').nextSibling;if(lb&&lb.nodeType===3)lb.textContent=webMode?' 웹페이지에 저장 ('+webLabel()+')':' 이 브라우저에 저장 (선택)';$('#autosave').disabled=webLoading}/* v3.21.69: 메뉴를 하는 일에 따라 묶음 */const navGroups=[['기록',[['notes','상담일지 관리']]],['작성',[['ai','AI 자동작성'],['plan','재활계획서'],['evaluation','재활평가서'],['doctor','주치의편지']]],['자료·학습',[['legacy','과거 재활문서 관리'],['analysis','근거 분석'],['learning','AI 학습관리'],['references','전문자료 학습관리']]],['관리',[['backup','백업·관리']]]];$('#nav').innerHTML=navGroups.map(([g,items])=>`<div class="nav-group" role="group" aria-label="${g}"><span class="nav-group-label">${g}</span>${items.map(([id,title])=>`<button class="${state.view===id?'active':''}" data-act="navigate" data-view="${id}"${state.view===id?' aria-current="page"':''}>${title}</button>`).join('')}</div>`).join('');const html={notes:notesPage,doctor:doctorPage,legacy:legacyPage,analysis:analysisPage,ai:aiPage,plan:planPage,evaluation:evaluationPage,learning:learningPage,references:referencePage,backup:backupPage}[state.view](m);updateSavePill();$('#content').dataset.memberScope=m.id;$('#content').innerHTML=(webLoading?'<div class="alert noprint">'+webLabel()+'에 저장된 자료를 불러오는 중입니다. 잠시 기다려 주세요.</div>':!state.save?(webMode?'<div class="alert noprint"><b>저장 꺼짐:</b> 웹페이지에 저장되지 않습니다. 상단의 ‘웹페이지에 저장’을 켜거나 암호화 백업을 받으세요.</div>':'<div class="alert noprint"><b>저장 꺼짐:</b> 이 브라우저에는 자동 저장되지 않습니다. 종료하기 전에 암호화 백업을 받거나 상단의 ‘이 브라우저에 저장’을 켜세요.</div>'):'')+(webNote?`<div class="alert noprint">${escapeHtml(webNote)}</div>`:'')+(loadWarning?`<div class="alert">${escapeHtml(loadWarning)}${persistBlocked?' <button class="btn small" data-act="unblock-save">백업 후 저장 재개</button>':''}</div>`:'')+html;if(refDraft&&document.getElementById('refTitle'))for(const id of REF_FORM){const el=document.getElementById(id);if(el&&refDraft[id]!=null)el.value=refDraft[id]}lockInputs();mountProSuggestions()}catch(e){$('#content').innerHTML=`<div class="alert"><b>화면 표시 중 오류:</b> ${escapeHtml(e.message)}<br>데이터는 메모리에 남아 있으니 백업을 먼저 내려받은 뒤 새로고침하세요.</div><button class="btn" data-act="export-enc">암호화 백업</button>`}}
 // AI 작업 중에는 입력칸을 잠가 입력 유실을 막는다(중단 버튼은 동작).
 function lockInputs(){const on=aiWorking;for(const el of document.querySelectorAll('#content [data-bind],#content [data-note-check],#content [data-activity-use],#content [data-carry-long],#content [data-carry-sw],#content #carrySearch,#content #rehabModelChoice,#content #legacyHwpPaste,#content #hwpDocPaste,#content [data-psy-condition],#content #psyCustom,#content [data-doctor-field],#content #doctorHistoryTitle,#content #doctorHistoryBody,#autosave')){if(el.tagName==='TEXTAREA'||(el.tagName==='INPUT'&&/^(?:text|date|password|)$/.test(el.type)))el.readOnly=on||el.classList.contains('long-locked');else el.disabled=on}}
 // v3.21.36: 담당자 요청으로 화면·팝업의 경고 메시지를 모두 표시하지 않는다(데이터 손상·저장 실패 같은 시스템 오류만 표시).
@@ -3493,7 +3507,8 @@ document.addEventListener('change',ev=>{const t=ev.target;if((t.dataset.bind||t.
  if(t.id==='refInAI'){state.refInAI=t.checked;persist();paint();return}
  if(t.id==='webSearch'){state.webSearch=t.checked;proWeb.clear();persist();paint();return} // v3.21.66: 최신 전문자료 찾기 켜기·끄기(기본 켬)
  if(t.id==='memberPicker'){if(legacyDraftMemberId===member().id&&(clean(legacyDraft?.text)||clean(legacyFormToText(legacyDraft?.type,legacyDraft?.structured?.[legacyDraft?.type])))&&!confirm('과거 문서 입력 중인 내용이 저장되지 않았을 수 있습니다. 회원을 변경하시겠습니까?')){t.value=state.memberId;return}state.memberId=t.value;legacyDraft=null;legacyDraftMemberId=null;persist();paint();return}
- if(t.id==='autosave'){if(t.checked){if(!confirm('이 브라우저에 상담·계획·평가 내용이 평문으로 저장됩니다. 공용 PC가 아니고, 기기 사용자가 본인뿐일 때만 사용하세요. 계속하시겠습니까?')){t.checked=false;return}state.save=true;lastOwnStorageValue=localStorage.getItem(KEY);flushPersist()}else{if(!confirm('브라우저에 저장된 데이터를 삭제하고 저장 기능을 끕니다. 백업을 받으셨습니까?')){t.checked=true;return}state.save=false;persistBlocked=false;loadWarning='';try{localStorage.removeItem(KEY);localStorage.removeItem(KEY+'_corrupt');lastOwnStorageValue=null}catch{}}paint();return}
+ if(t.id==='autosave'&&webMode){if(t.checked){if(!confirm(webLabel()+'의 웹페이지 저장 공간에 상담·계획·평가 내용을 저장합니다. 나만 볼 수 있습니다. 계속하시겠습니까?')){t.checked=false;return}state.save=true;persist();flushPersist()}else if(WEB.shared){if(!confirm('이 화면에서 웹페이지 저장을 멈춥니다. 공용 저장소의 기록은 지우지 않습니다. 계속하시겠습니까?')){t.checked=true;return}state.save=false;persistBlocked=false;loadWarning=''}else{if(!confirm('웹페이지에 저장된 자료를 지우고 저장을 끕니다. 백업을 받으셨습니까?')){t.checked=true;return}state.save=false;persistBlocked=false;loadWarning='';WEB.clear()}paint();return}
+ if(t.id==='autosave'){if(t.checked){if(!confirm('이 브라우저에 상담·계획·평가 내용이 평문으로 저장됩니다. 공용 PC가 아니고, 기기 사용자가 본인뿐일 때만 사용하세요. 계속하시겠습니까?')){t.checked=false;return}state.save=true;try{lastOwnStorageValue=localStorage.getItem(KEY)}catch{};flushPersist()}else{if(!confirm('브라우저에 저장된 데이터를 삭제하고 저장 기능을 끕니다. 백업을 받으셨습니까?')){t.checked=true;return}state.save=false;persistBlocked=false;loadWarning='';try{localStorage.removeItem(KEY);localStorage.removeItem(KEY+'_corrupt');lastOwnStorageValue=null}catch{}}paint();return}
  if(t.dataset.bind){setProp(member(),t.dataset.bind,t.value);if(/^notes\.\d+\./.test(t.dataset.bind)){const i=Number(t.dataset.bind.split('.')[1]);if(NOTE_FIELDS.includes(t.dataset.bind.split('.')[2]))updateNoteBody(member(),i);refreshNoteListRow(i)}if(t.dataset.bind==='plan.memberVoice')autoNeedFromVoice(member(),'member');if(t.dataset.bind==='plan.familyVoice')autoNeedFromVoice(member(),'family');persist()}});
 document.addEventListener('click',async ev=>{const b=ev.target.closest('[data-act]');if(!b)return;const action=b.dataset.act;if(aiWorking&&action!=='ai-cancel')return;if(aiDiag.busy&&/^(ai-run-|doctor-generate$)/.test(action))return;const m=member();switch(action){
 case 'navigate':state.view=b.dataset.view;if(state.view==='evaluation'&&!aiWorking)syncPlanToEval(m);paint();break;
@@ -3508,7 +3523,7 @@ case 'doctor-generate':await runDoctorLetterAI();break;
 case 'doctor-rule':ruleDoctorLetter(m);break;
 case 'doctor-undo':if(doctorUndo&&doctorUndo.memberId===m.id&&confirm('초안을 넣기 전의 주치의편지로 되돌릴까요?')){m.doctorLetter=DoctorLetter.normalize(doctorUndo.letter);doctorUndo=null;persist();paint()}break;
 case 'doctor-diagnosis-fill':{if(!doctorReady())break;const d=DoctorLetter.normalize(m.doctorLetter);const v=normPsy(m.psychiatricConditions).join(', ');if(!v||clean(d.diagnosis))break;d.diagnosis=v.slice(0,20000);m.doctorLetter=d;persist();paint();break}
-case 'doctor-save':{persist();const saved=flushPersist();paint();alert(!state.save?'이 브라우저 저장이 꺼져 있습니다. 암호화 백업을 받거나 저장을 켜 주세요.':saved?'주치의편지를 저장했습니다.':'저장을 확인하지 못했습니다. 암호화 백업을 받아 주세요.');break}
+case 'doctor-save':{persist();const saved=flushPersist();paint();alert(!state.save?saveWhere()+' 저장이 꺼져 있습니다. 암호화 백업을 받거나 저장을 켜 주세요.':saved?'주치의편지를 저장했습니다.':'저장을 확인하지 못했습니다. 암호화 백업을 받아 주세요.');break}
 case 'doctor-print':if(HOST)HOST.printFile('주치의편지_'+today());else window.print();break;
 case 'doctor-history-add':{if(!doctorReady())break;const title=clean(document.getElementById('doctorHistoryTitle')?.value||'').slice(0,100),body=clean(document.getElementById('doctorHistoryBody')?.value||'');
  if(!body){alert('과거 주치의편지 본문을 붙여 넣어 주세요.');break}if(body.length>DoctorLetter.MAX_HISTORY_TEXT){alert('본문은 '+DoctorLetter.MAX_HISTORY_TEXT.toLocaleString()+'자까지입니다.');break}
@@ -3562,7 +3577,7 @@ case 'writer-remove':{
  for(const mm of state.members){mm.learningRecords=(mm.learningRecords||[]).filter(z=>z.writerId!==who.id);if(mm.writerDraftSnapshots)delete mm.writerDraftSnapshots[who.id]}
  persist();paint();break;
 }
-case 'unblock-save':if(confirm('브라우저에 보관된 기존 저장본을 현재 화면 내용으로 덮어씁니다(손상 원본 사본은 유지). 백업을 받으셨습니까?')){persistBlocked=false;loadWarning='';persist();flushPersist();paint()}break;
+case 'unblock-save':if(confirm(webMode?'웹페이지에 저장된 자료를 지금 화면 내용으로 덮어씁니다. 백업을 받으셨습니까?':'브라우저에 보관된 기존 저장본을 현재 화면 내용으로 덮어씁니다(손상 원본 사본은 유지). 백업을 받으셨습니까?')){persistBlocked=false;loadWarning='';saveFailed=false;persist();flushPersist(true);paint()}break;
 case 'undo-import':if(importUndo&&confirm('방금 불러온 백업을 취소하고 이전 데이터로 되돌립니다. 계속하시겠습니까?')){const u=importUndo;importUndo=null;state.refInAI=u.refInAI===true;state.members=u.members;state.references=u.references;state.activityDict=u.activityDict;state.writerProfiles=u.writerProfiles;state.writerId=u.writerId;state.memberId=u.memberId;state.view=u.view;selectedNoteByMember.clear();persist();paint()}break;
 case 'ref-upload':$('#refFile').click();break;
 case 'activity-rename':{const f=extractActivities(m).find(x=>x.id===b.dataset.id);if(!f)break;const nm=clean(await askDialog({title:'활동명 바꾸기·묶기',desc:'문서에 쓸 활동명을 입력하세요. 다른 활동과 같은 이름을 입력하면 하나로 묶입니다. 표현 사전에 저장되어 모든 회원에게 자동 적용됩니다.',value:f.name,confirmText:'저장'})||'');if(!nm||nm===f.name)break;if(nm.length>60){alert('활동명은 60자 이내로 입력하세요.');break}const dict=state.activityDict||[];const set=(from,to)=>{const k=normKey(from);const e=dict.find(d=>d.from===k);if(e)e.to=to;else dict.push({from:k,to})};const backup=JSON.parse(JSON.stringify(dict));for(const v of f.variants)set(v,nm);set(f.name,nm);for(const d of dict)if(normKey(d.to)===f.id)d.to=nm;const next=normActivityDict(dict);if(dictHasCycle(next)){state.activityDict=backup;alert('이 이름으로 바꾸면 표현 사전에 순환(A→B→A)이 생깁니다. 다른 이름을 입력하거나 사전 항목을 먼저 정리하세요.');break}state.activityDict=next;if((m.activityExcluded||[]).includes(f.id))m.activityExcluded.push(normKey(nm));persist();paint();break}
@@ -4962,3 +4977,22 @@ $('#refFile').addEventListener('change',async ev=>{const file=ev.target.files?.[
 loadSaved();
 {const v=document.getElementById('appVersion');if(v)v.textContent='v'+APP_RELEASE.split('-')[0]}
 paint();
+if(WEB)webInit();
+// Vercel 사이트: 로그인하면 웹페이지 자료를 불러온다(없으면 이 브라우저 자료를 옮김).
+if(typeof window!=='undefined')window.addEventListener('rehab-web-login',()=>{if(!WEB)return;flushPersist();webLoading=true;webNote='';updateSavePill();paint();webInit()});
+// v3.31.0 Claude판: 내 Claude 계정 저장 공간에서 자료를 불러온다. 쓸 수 없으면(로그인 안 함 등) 예전처럼 브라우저 저장.
+async function webInit(){let r;try{r=await WEB.load()}catch(e){r={ok:false,reason:'error',message:String(e&&e.message||e)}}
+ webLoading=false;
+ if(!r.ok&&(r.reason==='unavailable'||r.reason==='login')){webMode=false;webNote=typeof r.note==='string'?r.note:'웹페이지 저장을 쓸 수 없어 이 브라우저에만 저장합니다. claude.ai에 로그인한 상태로 Claude판 주소를 열어 주세요.';if(dirty)flushPersist();paint();return}
+ webMode=true;
+ if(!r.ok){persistBlocked=true;state.save=true;loadWarning='웹페이지에 저장된 자료를 읽지 못했습니다('+(r.message||r.reason)+'). 저장된 자료를 덮어쓰지 않도록 저장을 멈췄습니다. 화면을 새로 고쳐 다시 시도해 주세요.';paint();return}
+ const hadLocal=state.save&&!persistBlocked&&state.members.some(m=>m.notes.length||clean(m.plan?.opinion));
+ if(r.raw){const view=state.view;const localOnly=hadLocal?state.members.slice():[];persistBlocked=false;loadWarning='';loadSaved(r.raw);state.view=view;dirty=false;changedSinceBackup=false;webSavedAt=r.savedAt?new Date(r.savedAt).toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit'}):'';paint();
+  // 공용 저장소: 이 브라우저에만 있던 회원이 있으면 더할지 묻는다(같은 회원은 웹 자료를 따름).
+  if(WEB.shared&&localOnly.length){const ids=new Set(state.members.map(m=>m.id));const add=localOnly.filter(m=>!ids.has(m.id)&&(m.notes.length||clean(m.plan?.opinion)));
+   if(add.length&&confirm(`이 브라우저에만 있는 회원 ${add.length}명(${add.slice(0,5).map(m=>m.label).join(', ')}${add.length>5?' 등':''})이 있습니다. 공용 저장소에 더할까요?`)){state.members.push(...add);persist();flushPersist();paint()}}
+  return}
+ // 웹에 아직 자료가 없음: 처음 쓰는 경우 저장을 켜 두고, 이 브라우저에 있던 자료가 있으면 웹으로 옮긴다.
+ state.save=true;persistBlocked=false;loadWarning='';
+ if(hadLocal||dirty){persist();flushPersist();webNote='이 브라우저에 있던 자료를 '+saveWhere()+' 저장 공간으로 옮겼습니다.'}
+ paint()}
