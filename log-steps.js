@@ -474,7 +474,7 @@ function printHtml(step){const m=L().cur();if(!m)return '';const [s,e]=L().perio
 function swLines(t){return String(t||'').split(/\n+/).map(x=>x.replace(/^[-•·▪∎]\s*/,'').trim()).filter(Boolean)}
 function planForOld(prev){const x=ms();const p=x.plan||{};const gs=goals();const P=prev||{};
  const keep=(v,old)=>clean(v)?v:(old||'');
- const pad=(a,old,n)=>{const o=a.slice(0,n);while(o.length<n)o.push('');return a.length?o:(Array.isArray(old)&&old.length?old:o)};
+ const pad=(a,old,n)=>{const o=a.length>n?[...a.slice(0,n-1),a.slice(n-1).join('\n')]:a.slice();while(o.length<n)o.push(''); /* v3.31.1: 칸 수보다 많아도 버리지 않고 마지막 칸에 함께 넣음 */return a.length?o:(Array.isArray(old)&&old.length?old:o)};
  const oldPsy=Array.isArray(P.psycho)?P.psycho:[];
  const psycho=PSYCHO_LABELS.map((_,i)=>keep(p['psycho'+i],oldPsy[i]));
  const f=facts();const basisDates=[...new Set(f.filter(r=>gs.some(g=>g.area===r.area)).map(r=>r.date))].sort();
