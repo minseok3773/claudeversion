@@ -17,9 +17,9 @@ const DIR=process.argv[2]||path.resolve(__dirname,'..');
  console.log('[2] 계획서·평가서 프롬프트의 전문성 기준');
  {const t=boot(DIR,{stored:stored57(),ai:makeAI()});await t.ev("runLocalAI('plan-eval')");
   const all=t.prompts.map(b=>String(b.system||'')+'\n'+String(b.prompt||'')).join('\n');
-  ok(/전문성 기준 — 관찰 → 개입 기법 → 기능 변화/.test(all),'관찰→개입 기법→기능 변화 3단 구조 지침');
-  ok(/인지적 재구조화/.test(all)&&/단계적 노출/.test(all)&&/자기결정 강화/.test(all)&&/현실검증/.test(all),'표준 개입 기법 용어 제시');
-  ok(/일지에 없는 사실·진단·점수·횟수/.test(all),'기록에 없는 사실·점수 금지 유지');
+  ok(/\[전문성 기준\] 세부활동·분석은 ‘기록된 행동\(날짜·상황·횟수·회원의 말\) → 사례관리자가 한 개입 → 그 뒤 달라진 점’/.test(all),'관찰→개입→변화 구조 지침(v3.31.1 줄임)');
+  ok(/인지적 재구조화/.test(all)&&/기록된 개입이 그 기법일 때만/.test(all)&&/전문 용어를 늘어놓아 꾸미지 않는다/.test(all),'개입 기법 이름은 기록된 경우만, 용어 나열 금지');
+  ok(/점수·척도·사전\/사후 수치는 기록에 있을 때만/.test(all),'기록에 없는 점수 금지 유지');
   const C=t.prompts.find(b=>stepOf(String(b.prompt||''))==='C');
   ok(/달성·미달성 요인 구분/.test(String(C.prompt))&&/회원 내적 요인/.test(String(C.prompt))&&/외적·기관 개입 요인/.test(String(C.prompt)),'평가서 달성·미달성 요인을 내적/외적 요인으로 구분');
   ok(/활동명\(예: ‘산책 프로그램’\), 단순 참여 사실, 다른 회원의 발언·사례/.test(String(C.prompt)),'활동명·타 회원 발언을 달성 요인으로 쓰지 않게 지시');}

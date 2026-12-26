@@ -67,7 +67,7 @@ const DIR=process.argv[2]||path.resolve(__dirname,'..');
 
  console.log('[4] 화면 버전 표시');
  const VER=JSON.parse(fs.readFileSync(path.join(DIR,'package.json'),'utf8')).version;
- ok(VER==='3.30.0','package.json 3.30.0',VER);
+ ok(/^3\.(?:30|31)\.\d+$/.test(VER),'package.json 버전(3.30 이후)',VER);
  ok(t.$('#appVersion')?.textContent==='v'+VER,'양식 화면 머리글 v'+VER,t.$('#appVersion')?.textContent);
  const idx=fs.readFileSync(path.join(DIR,'index.html'),'utf8');const vs=[...idx.matchAll(/\?v=([\d.]+)/g)].map(m=>m[1]);
  ok(vs.length>=3&&vs.every(v=>v===VER),'첫 화면 index.html ?v= 모두 '+VER,vs);
