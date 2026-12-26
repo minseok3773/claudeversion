@@ -1,5 +1,5 @@
 // v3.24.0 — 레드팀 점검 후속: 가명 처리 보강, 요청문 조립, 근거 자료, 실무 흐름, 위험 기록 안내 (가상 자료만 사용)
-const {boot,ok,done,sleep}=require('./h.js');const {stored57}=require('./fix57.js');const {makeAI}=require('./fakeai.js');
+const {boot,ok,done,sleep}=require('./h.js');const {stored57:_s57}=require('./fix57.js');const stored57=()=>Object.assign(_s57(),{proAuto:true,proAuto92:true});/* v3.31.2: 전문자료 함께 보내기는 기본 끔 → 이 시험은 켜고 확인 */const {makeAI}=require('./fakeai.js');
 const DIR=process.argv[2]||require('path').resolve(__dirname,'..');
 const ON={rehab_gemini_oneshot_v1:'on'};
 const splitAI=ai=>body=>{const p=String(body.prompt);if(!/===== \[step1\]/.test(p))return ai(body);const parts=p.split(/===== \[step\d\] [^=]+ =====\n/).slice(1);const out={};parts.forEach((x,i)=>{out['step'+(i+1)]=ai({prompt:x})});return out};

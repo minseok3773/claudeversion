@@ -54,7 +54,7 @@ const fast=t=>{const o=t.w.setTimeout.bind(t.w);t.w.setTimeout=(fn,ms,...r)=>o(f
  }
  console.log('[6] 고른 장기목표는 엄격 연결, 남은 칸은 상담일지 근거로 채움(v3.21.62 담당자 요청)');
  {const t=boot(DIR,{stored:stored57({carry:{long:['개인위생에 대한 자기관리능력을 향상시켜 건강한 생활습관을 유지함.'],strength:null,weakness:null,at:'2026-10-25T00:00:00Z'}}),ai:makeAI()});
-  await t.ev("runLocalAI('plan')");const p=t.ev('member().plan');ok(F(p.goals).length>1&&p.goals[0].id==='g3'&&F(p.goals).filter(g=>g.id==='g3').length===1,'고른 1개(g3 유지) + 남은 칸 채움',F(p.goals).map(g=>g.id+':'+g.long.slice(0,10)));
+  await t.ev("runLocalAI('plan')");const p=t.ev('member().plan');ok(p.goals[0].id==='g3'&&F(p.goals).filter(g=>g.id==='g3').length===1,'고른 1개(g3 유지) — AI가 쓴 만큼만(v3.31.1: 틀 목표로 채우지 않음)',F(p.goals).map(g=>g.id+':'+g.long.slice(0,10)));
 
   ok((t.prompts.find(b=>stepOf(b.prompt)==='?')||{prompt:''}).prompt.includes('남은 칸은 체크한 상담일지에서 근거가 있고'),'고른 목표가 3칸보다 적으면 남은 칸 보완 요청');
  }
