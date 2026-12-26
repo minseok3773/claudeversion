@@ -1,5 +1,5 @@
 // v3.21.66 — 화면: 구글 검색 대신 공개 논문 검색으로 찾은 최신 논문 표시·AI 반영, ‘최신 전문자료 찾기’ 기본 켬 (가상 자료·가상 검색 결과만)
-const {boot,ok,done,sleep}=require('./h.js');const {stored57}=require('./fix57.js');const {makeAI,stepOf}=require('./fakeai.js');
+const {boot,ok,done,sleep}=require('./h.js');const {stored57:_s57}=require('./fix57.js');const stored57=()=>Object.assign(_s57(),{proAuto:true,proAuto92:true});/* v3.31.2: 전문자료 함께 보내기는 기본 끔 → 이 시험은 켜고 확인 */const {makeAI,stepOf}=require('./fakeai.js');
 const DIR=process.argv[2]||require('path').resolve(__dirname,'..');
 const K=require(require('path').join(DIR,'pro-knowledge.js'));
 const isDoc=b=>/\[주치의편지\]/.test(b.prompt||'');
