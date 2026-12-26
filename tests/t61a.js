@@ -1,5 +1,5 @@
 // v3.21.61 — AI 자동작성·주치의편지에 구글 검색으로 찾은 전문자료 반영(가상 자료·가상 검색 결과만 사용)
-const {boot,ok,done,sleep}=require('./h.js');const {stored57}=require('./fix57.js');const {makeAI,stepOf}=require('./fakeai.js');
+const {boot,ok,done,sleep}=require('./h.js');const {stored57:_s57}=require('./fix57.js');const stored57=()=>Object.assign(_s57(),{proAuto:true,proAuto92:true});/* v3.31.2: 전문자료 함께 보내기는 기본 끔 → 이 시험은 켜고 확인 */const {makeAI,stepOf}=require('./fakeai.js');
 const K=require(require('path').resolve(__dirname,'../pro-knowledge.js'));
 const DIR=process.argv[2]||require('path').resolve(__dirname,'..');
 const isDoc=b=>/\[주치의편지\]/.test(b.prompt||'');

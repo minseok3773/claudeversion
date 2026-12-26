@@ -1,7 +1,7 @@
 'use strict';
 // v3.26.2 — Claude로 보내는 요청문이 상담일지를 근거로 가는지 (가상 자료·가짜 답만 사용)
 const fs=require('fs');const path=require('path');const {JSDOM}=require('jsdom');
-const H=require('./h.js');const {stored57}=require('./fix57.js');
+const H=require('./h.js');const {stored57:_s57}=require('./fix57.js');const stored57=()=>Object.assign(_s57(),{proAuto:true,proAuto92:true});/* v3.31.2: 전문자료 함께 보내기는 기본 끔 → 이 시험은 켜고 확인 */
 const ROOT=path.resolve(__dirname,'..');const {ok,sleep}=H;
 const notes=[];const add=(d,t,c)=>notes.push({date:d,topic:t,content:c});
 add('2026-05-07','개별상담','김철수 회원이 어머니와 용돈 문제로 크게 다투었다고 함. "엄마가 맨날 잔소리해서 집에 가기 싫어요"라고 말함. 갈등 상황을 탐색함.');
