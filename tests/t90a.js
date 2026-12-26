@@ -48,6 +48,20 @@ const LONG='산책 프로그램에 3회 참여함. '.repeat(250).trim(); // 4천
   ok(JSON.stringify(e.ids)===JSON.stringify(e.want)&&e.act[0]==='활동 1'&&e.res[1]==='① 결과 2','ID 없이 온 평가를 순서대로, 글은 그대로',e);
   ok(e.o==='종합','종합 평가 그대로');}
 
+ console.log('[6] 가상 회원 시험 작성에서 찾은 문제');
+ {const t=boot(DIR,{stored:stored57()});
+  const left=t.ev("piiLeftovers('서비스 영역(사회심리재활, 일상생활, 건강관리, 금전관리, 주거자립)마다 쓴다. 참여 서비스는 실제 제공된 것만.')");
+  ok(left.length===0,'요청문의 낱말 목록(건강관리·금전관리)과 ‘서비스는’을 이름으로 잡지 않음(매번 뜨던 확인 창)',left);
+  const left2=t.ev("piiLeftovers('참석자: 김민수, 이영희, 박철수 등')");
+  ok(left2.includes('김민수')&&left2.includes('이영희'),'명단 자리의 이름 나열은 여전히 잡음',left2);
+  const P=t.ev(`claudeBatchPrompt([{kind:'assess',no:1,body:'A',tail:'',schema:'{}'},{kind:'goals',no:2,body:'B',tail:'[상담일지에서 확인된 실시 활동]\\n- 첫째 주 산책 2/: 실시 2회 / 상담일지 4\\n- 직업훈련: 실시 횟수 확인 필요 / 상담일지 11\\n[마지막 점검] ①',schema:'{}'},{kind:'eval',no:3,body:'C',tail:'',schema:'{}'}],'[기록 1] 내용','회원 001').prompt`);
+  ok(/\[같은 기간 계획·평가\] 이 계획서는 이 답의 평가 단계가 평가하는 바로 그 평가기간의 계획이다/.test(P)&&/기준선\(지금 수준\)은 평가기간 첫 1~2개월 상담일지로/.test(P),'같은 기간 계획+평가: 계획서는 평가기간 첫날 세운 계획, 기준선은 첫 1~2개월');
+  const P2=t.ev(`claudeBatchPrompt([{kind:'eval',no:1,body:'C',tail:'',schema:'{}'},{kind:'goals',no:2,body:'B',tail:'',schema:'{}'}],'x','회원 001').prompt`);
+  ok(!/같은 기간 계획·평가/.test(P2),'평가 먼저 → 다음 계획(both)에는 이 안내를 넣지 않음');}
+
+ {const t=boot(DIR,{stored:stored57(),storage:{rehab_gemini_oneshot_v1:'on'},ai:()=>({})});await t.ev("runLocalAI('plan-eval')");const P=(t.prompts[0]||{}).prompt||'';
+  ok(P.length>1000&&/\[step2 답하기 전 마지막 점검\]/.test(P)&&!/^- .+: 실시 (?:\d+회|횟수)/m.test(P),'한 번 보내는 요청문에 프로그램이 낱말로 센 실시 횟수 목록(잘못 센 줄 포함)을 넣지 않음',(P.match(/^- .+: 실시.*$/m)||[''])[0]);}
+
  console.log('[5] 첫 화면 양식에 넣기: 강점이 3개를 넘어도 버리지 않음');
  {const src=require('fs').readFileSync(DIR+'/log-steps.js','utf8');ok(/마지막 칸에 함께 넣음/.test(src)&&!/const o=a\.slice\(0,n\);while/.test(src),'넘치는 강점·약점은 셋째 칸에 함께');}
  done();

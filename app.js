@@ -452,7 +452,7 @@ const PII_ORG_RE=new RegExp(`(?<![가-힣A-Za-z0-9])([가-힣A-Za-z0-9]{1,14}?)(
 const PII_ORG_GENERIC=/^(?:대학|종합|정신|동네|개인|한방|요양|전문|지역|주간|재활|상담|고용|직업|복지|주민|행정|보건|의료|치료|건강|증진|큰|작은|다른|인근|근처|집근처|가까운|해당|기존|이전|새|담당|협력|연계|외부|내부|본|우리|저희|타|각|전|그|이|입원|외래|내과|외과|치과|안과|피부과|이비인후과|산부인과|비뇨기과|정형외과|신경과|신경외과|재활의학과|가정의학과|소아과|정신과|정신건강의학과|알코올|중독|자살예방|치매안심|청년|노인|장애인|여성|가족|아동|자립|일자리|취업|사회|생활|문화|체육|평생|교육|청소년|다문화|자원봉사|사회복귀|주거|위기|응급|권역|국립|공립|시립|도립|구립|군립|사립|초등|중|고등|중학|대|특수|야간|방송통신|사이버|국회|시|도|구|군|동|읍|면|무료|유료|공공|민간|협약|지정|거점|광역|기초|센터|시설|병원|의원|기관|해당기관|관련|방문|돌봄|활동|훈련|교육장|직업재활|정신재활|오늘|어제|내일|다시|매주|매일|자주|처음|함께|혼자)+$/;
 function maskOrgs(t){return String(t||'').replace(PII_ORG_RE,(all,pre,suf)=>{if(!pre||PII_ORG_GENERIC.test(pre)||/^\d+$/.test(pre)||/^(?:가명|기관)[A-Z]/.test(pre))return all;return piiPseudo(pre+suf,'기관')})}
 const PII_BANK=/((?:은행|뱅크|농협|수협|신협|우체국|새마을금고|카카오뱅크|토스뱅크|계좌|통장|입금|송금)(?:\s*번호)?\s*[:：]?\s*)\d[\d\s-]{6,24}\d/g;
-const okName2=n=>!(/[은이]$/.test(n)&&!PII_SURNAME20.includes(n[0]))&&!NAME_STOP.test(n)&&!NAME_STOP.test(n.slice(0,2))&&!PII_GIVEN_END.test(n)&&!/^(?:이번|이후|이전|이상|이하|정도|정말|조금|주로|주변|전체|전혀|한번|오늘|어제|내일|모두|다시|계속|기본|지원|지난|지금|시간|사실|성과|안내|안정|기분|정신|진료|진단|신체|연락|방문|우선|최근|최소|최대|강당|여러|전화|문자|하루|동안|식사|임시|임의|장기|단기|공부|노력|변화|유지|조절|조용|조금|장소|송년|소감|소식|표정|표현|방법|방안|방에|현재|현상|상담|상황|상태|선택|설명|교육|유튜|용돈|인사|인지|인정|인터|오후|오전|주말|주간|주의|주치|간단|간호|권유|권장|고민|고려|공기|공원)/.test(n);
+const okName2=n=>!(/[은이]$/.test(n)&&!PII_SURNAME20.includes(n[0]))&&!NAME_STOP.test(n)&&!NAME_STOP.test(n.slice(0,2))&&!PII_GIVEN_END.test(n)&&!/^(?:서비스|이번|이후|이전|이상|이하|정도|정말|조금|주로|주변|전체|전혀|한번|오늘|어제|내일|모두|다시|계속|기본|지원|지난|지금|시간|사실|성과|안내|안정|기분|정신|진료|진단|신체|연락|방문|우선|최근|최소|최대|강당|여러|전화|문자|하루|동안|식사|임시|임의|장기|단기|공부|노력|변화|유지|조절|조용|조금|장소|송년|소감|소식|표정|표현|방법|방안|방에|현재|현상|상담|상황|상태|선택|설명|교육|유튜|용돈|인사|인지|인정|인터|오후|오전|주말|주간|주의|주치|간단|간호|권유|권장|고민|고려|공기|공원)/.test(n);
 function piiCustomNames(label=''){const list=[];let m=null;try{m=member()}catch{}
  const add=(src,kind)=>{for(const x of String(src||'').split(/[,，、;\n]+/)){const v=clean(x);if(v.length>=2&&v.length<=40)list.push({name:v,kind})}};
  add(m?.piiNames,'가명');add(state?.piiGlobal,'기관');
@@ -483,7 +483,10 @@ const PII_LEFT_SEQ_RE=new RegExp(`(?:${PII_NAME_ANY})(?:\\s*[,，、]\\s*(?:${PI
 const PII_LEFT_INITIAL_RE=/(?:^|[^A-Za-z])([A-Z])(?=\s?(?:회원|씨|님))/g;
 function piiLeftovers(text){const out=new Map();const take=n=>{if(!okName2(n)||/가명/.test(n))return;out.set(n,(out.get(n)||0)+1)};
  for(const mt of String(text||'').matchAll(PII_LEFT_RE))take(mt[1]);
- for(const mt of String(text||'').matchAll(PII_LEFT_SEQ_RE)){for(const n of (mt[0].match(new RegExp(PII_NAME_ANY,'g'))||[]))take(n)}
+ // v3.31.1: ‘일상생활, 건강관리, 금전관리’처럼 요청문 안의 낱말 목록을 이름으로 잡아(‘강관리’, ‘금전관’) 매번 확인 창이 뜨던 문제 — 낱말 경계와 명단 자리일 때만 본다(가리기와 같은 기준).
+ {const src=String(text||'');for(const mt of src.matchAll(PII_LEFT_SEQ_RE)){const off=mt.index,end=off+mt[0].length;if(/[가-힣]/.test(src[off-1]||'')||/[가-힣]/.test(src[end]||''))continue;
+  const before=src.slice(Math.max(0,off-14),off),after=src.slice(end,end+14);if(!/(?:^|[\n•\-]\s*|(?:참석자|참여자|명단|대상자|이름|회원)\s*[:：]?\s*)$/.test(before)&&!/^\s*(?:등|외|두|세|네|여러|\d+\s*명|회원|씨|님)/.test(after))continue;
+  for(const n of (mt[0].match(new RegExp(PII_NAME_ANY,'g'))||[]))if(!PII_LIST_STOP.test(n))take(n)}}
  for(const mt of String(text||'').matchAll(PII_LEFT_INITIAL_RE))take(mt[1]+'회원');
  return [...out.keys()].slice(0,15)}
 // 객체 전체를 재귀 순회하며 문자열을 모은다(키 이름 포함하지 않음).
@@ -4781,11 +4784,14 @@ function claudeBatchPrompt(steps,evText,memberLabel=''){
  const body=tidy.map((s,i)=>{let p=s.body;
   if(s.kind==='eval'&&steps.some(x=>x.kind==='goals'&&x.no<s.no))p='※ 이 단계는 이 답의 step'+(steps.findIndex(x=>x.kind==='goals')+1)+'에서 쓴 goals를 평가한다. 아래 목표 N은 그 단계 goals의 N번째 목표이고, goals 배열의 순서와 개수도 그 단계와 같게 쓴다.\n'+p;
   if(s.kind==='goals'&&steps.some(x=>x.kind==='assess'&&x.no<s.no))p='※ 앞 단계(step'+(steps.findIndex(x=>x.kind==='assess')+1)+')에서 직접 분석한 욕구·강점·약점과 이어지게 작성하십시오.\n'+p;
+  // v3.31.1: 같은 기간 계획+평가(이미 쓴 상담일지로 계획서와 평가서를 함께 남김) — 계획서를 평가기간 첫날 세운 계획으로 쓰게 한다.
+  // 전에는 AI가 기간 끝(12월) 상황으로 ‘다음 6개월’ 계획을 세우고, 같은 지난 기록으로 평가해 ‘달성하지 못함’이 되는 일이 생겼다.
+  if(s.kind==='goals'&&steps.some(x=>x.kind==='eval'&&x.no>s.no))p='※ [같은 기간 계획·평가] 이 계획서는 이 답의 평가 단계가 평가하는 바로 그 평가기간의 계획이다. 평가기간 첫날 세운 계획으로 쓴다. 기준선(지금 수준)은 평가기간 첫 1~2개월 상담일지로 잡고, 그 뒤 기록에 나온 결과·새로 생긴 일을 목표·계획에 미리 넣지 않는다. 평가기간이 끝난 뒤의 계획(예: 다음 6개월에 할 일)은 평가 단계 opinion에 쓴다.\n'+p;
   return `===== [step${i+1}] ${nameOf[s.kind]||'요청'} =====\n${p}`}).join('\n\n');
  // v3.23.5: 단계별 마지막 점검에서 되풀이되는 것(같은 실시 활동 목록, 모든 단계에 같은 오타·한 문장 한 내용·기록 밖 내용 금지 문구)은 한 번만 쓴다.
  const COMMON_TAIL=[/\s*(?:[①-⑳]\s*)?한 문장에는 한 가지 내용만 쓴다\.?/g,/\s*(?:[①-⑳]\s*)?모든 칸의 오타·띄어쓰기·조사를 다시 읽어 고친다\.?/g,/\s*기록에 없는 성과·수치는 쓰지 않는다\.?/g];
  const tailSeen=new Set();let common=false;
- const tails=tidy.map((s,i)=>{if(!s.tail)return '';let t=s.tail.split('\n').filter(l=>{const k=l.trim();if(!k)return true;if(/^- .+: 실시 \d+회/.test(k)||/^\[상담일지에서 확인된 실시 활동\]$/.test(k)){if(tailSeen.has(k))return false;tailSeen.add(k)}return true}).join('\n');
+ const tails=tidy.map((s,i)=>{if(!s.tail)return '';let t=s.tail.split('\n').filter(l=>{const k=l.trim();if(!k)return true;if(/^- .+: 실시 (?:\d+회|횟수)/.test(k)||/^\[상담일지에서 확인된 실시 활동\]$/.test(k))return false;return true} /* v3.31.1: 프로그램이 낱말로 센 실시 횟수 목록(‘첫째 주 산책 2/: 실시 2회’처럼 잘못 센 줄)은 빼고, 맨 위 상담일지 원문으로 세게 함 */).join('\n');
   for(const re of COMMON_TAIL)t=t.replace(re,()=>{common=true;return ''});return `[step${i+1} 답하기 전 마지막 점검]\n${t.trim()}`}).filter(Boolean).join('\n\n')+(common?'\n\n[모든 단계 공통 점검] 한 문장에는 한 가지 내용만 쓰고, 기록에 없는 사실·성과·수치는 쓰지 않으며, 모든 칸의 오타·띄어쓰기·조사를 다시 읽어 고친다.':'');
  // v3.23.5: 답의 형식을 단계별 틀 그대로 한곳에 보여 준다(빈 값은 "" 또는 []). 기존 장기목표를 고칠 때만 쓰는 longRevise·longReason은 틀에서 빼고 안내만 한다.
  const slim=x=>String(x||'').replace(/"longRevise":"","longReason":"",/,'');
@@ -4928,7 +4934,7 @@ async function runLocalAICore(mode,{skipChecks=false}={}){
       if(sel.length){const rest=fresh[k].filter(v=>clean(v)&&!sel.some(x=>bankKey(x)===bankKey(v)));r.plan[k]=slots3([...sel,...rest],nm,goalAlignmentWarnings);continue}
       if(!carried)continue;const have=r.plan[k].map(v=>clean(str(v)));const extra=fresh[k].map(v=>clean(str(v))).filter(v=>v&&!have.some(h=>h&&bankKey(h)===bankKey(v)));
       r.plan[k]=r.plan[k].map(v=>clean(str(v))?v:(extra.shift()||''));if(extra.length)goalAlignmentWarnings.push(nm+': 1년 유지 규칙으로 지난 계획서의 것을 이어 썼음. AI가 이번에 새로 쓴 것('+extra.join(' / ')+')은 넣지 않았음 — 바꾸려면 강점·약점 칸의 ‘수정’을 누르세요.')}}
-    extractPlanModels(r.plan,target);applyMainModel(r.plan,planModelUsed);r.plan.appliedModel=practiceModelId(planModelUsed)||mainModelOfPlan(r.plan);planModelUsed=r.plan.appliedModel;target.plan=r.plan} // 실천모델 이름 표시(‘(과제중심모델)’)만 본문에서 떼어 별첨으로 옮김
+    for(const g of r.plan.goals)if(!g.goalId||!normModels(g.models).length)g.models=[...new Set([...normModels(g.models),...modelsIn([g.plan,g.activity,g.target].join(' '))])];stripModelDoc(r.plan);applyMainModel(r.plan,planModelUsed); /* 글에 적힌 모델만(낱말로 모델을 짐작해 붙이지 않음: ‘무단 외출’→위기개입모델 같은 오표시) */r.plan.appliedModel=practiceModelId(planModelUsed)||mainModelOfPlan(r.plan);planModelUsed=r.plan.appliedModel;target.plan=r.plan} // 실천모델 이름 표시(‘(과제중심모델)’)만 본문에서 떼어 별첨으로 옮김
    else{
    const plan=compileAIPlan(assessment,action,voiceTexts(target),target.notes.length,noteSelection(target).used.map(x=>x.i+1),target);
    applyServiceFactsToPlan(plan,target);verifyPlanActs(plan,target);
