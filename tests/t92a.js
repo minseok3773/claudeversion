@@ -33,3 +33,18 @@ const run=async(ai)=>{const t=boot(DIR,{stored:stored(),storage:{rehab_gemini_on
   const g=t.ev('member().evaluation.goals[1].blockStaff');ok(/지원이 멈춤/.test(g),'문장은 바꾸지 않음(안내만)');}
  done();
 })().catch(e=>{console.error(e);process.exit(1)});
+// v3.31.3 추가 — 작성자가 직접 적은 규칙(추론 허용 등)이 문체만이 아니라 내용에도 적용되고, 근거 원칙보다 앞서며 잘리지 않음
+(async()=>{
+ const {boot:B,ok:O,done:D}=require('./h.js');
+ console.log('[4] 작성자가 직접 지정한 규칙 우선');
+ const rule='일지에 직접 나오지 않아도 재활계획서·평가서에 꼭 필요한 문장은 회원 상황에 맞게 그럴듯하게 추론해 쓴다. '+'가'.repeat(700)+' 끝표시';
+ const st=stored();st.writerProfiles[0].planStyle=rule;st.writerProfiles[0].evaluationStyle=rule;
+ const t=B(DIR,{stored:st,storage:{rehab_gemini_oneshot_v1:'on'},ai:()=>({})});await t.ev("runLocalAI('plan-eval')");const P=(t.prompts[0]||{}).prompt||'';
+ O(/\[추론 범위\] 욕구·강점·약점·심리사회·의견 같은 해석과 앞으로의 계획은/.test(P)&&/평가서 실적\(횟수·날짜·참여·직원이 한 일\)은 일지에 있는 것만 쓴다/.test(P),'공통 지침에 추론 범위(해석·계획은 추론, 실적은 일지만)가 있음');
+ O(/\[작성자가 직접 지정한 규칙 — 문체와 내용 작성 방식 모두 따른다/.test(P)&&P.includes('해석(욕구·강점·약점·심리사회·의견)과 계획 문장은 근거 원칙보다 이 규칙을 따른다. 평가서 실적'),'작성자 규칙은 해석·계획에서 근거 원칙보다 앞서고 실적은 일지만');
+ O(P.includes('그럴듯하게 추론해 쓴다')&&P.includes('끝표시'),'450자 넘는 작성자 규칙도 잘리지 않음');
+ O(t.ev('state.writerProfiles[0].planStyle.length')>700,'불러올 때도 450자에서 자르지 않음');
+ O(t.ev("hintCut('[작성자가 직접 지정한 규칙 — x]\\n'+'나'.repeat(600)+'\\n[작성자 문체·승인 규칙·y]\\n'+'다'.repeat(600),100)").includes('나'.repeat(600)),'재시도로 줄여도 작성자 규칙은 그대로');
+ O(t.ev('AI_SYSTEM.length')<=4000,'시스템 지시는 서버 한도 안',t.ev('AI_SYSTEM.length'));
+ D();
+})().catch(e=>{console.error(e);process.exit(1)});
