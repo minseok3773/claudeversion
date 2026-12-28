@@ -99,7 +99,8 @@ function maskPII(text,label=''){let t=String(text??'');if(!t)return t;
 const PII_LEFT_RE=new RegExp(`(?:^|[^가-힣])([${PII_SURNAME20}][가-힣]{2})(?=(?:가|는|이가|이는|씨|님|에게|한테|께서|와|과|랑|하고)(?![가-힣]))`,'g');
 // v3.28.1: 호칭 없이 쉼표로 이어 쓴 이름과 이니셜도 가린 뒤 남았는지 확인한다.
 const PII_LEFT_SEQ_RE=new RegExp(`(?:${PII_NAME_ANY})(?:\\s*[,，、]\\s*(?:${PII_NAME_ANY}))+`,'g');
-const PII_LEFT_INITIAL_RE=/(?:^|[^A-Za-z])([A-Z])(?=\s?(?:회원|씨|님))/g;
+// v3.31.3: 프로그램이 만든 가명(‘가명A 씨’, ‘기관A’)의 A를 이니셜로 잡아 매번 확인 창이 뜨던 문제 — 앞이 ‘가명’·‘기관’이면 건너뜀.
+const PII_LEFT_INITIAL_RE=/(?:^|[^A-Za-z])(?<!가명|기관)([A-Z])(?=\s?(?:회원|씨|님))/g;
 function piiLeftovers(text){const out=new Map();const take=n=>{if(!okName2(n)||/가명/.test(n))return;out.set(n,(out.get(n)||0)+1)};
  for(const mt of String(text||'').matchAll(PII_LEFT_RE))take(mt[1]);
  for(const mt of String(text||'').matchAll(PII_LEFT_SEQ_RE)){for(const n of (mt[0].match(new RegExp(PII_NAME_ANY,'g'))||[]))take(n)}
