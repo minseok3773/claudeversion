@@ -1,0 +1,32 @@
+// v3.31.5 — 이전 계획 목록에 평가기간 표시, 복원 때 평가기간·평가서 연결 (가상 자료만 사용)
+const {boot,ok,done}=require('./h.js');const {stored57}=require('./fix57.js');const path=require('path');
+const DIR=process.argv[2]||path.resolve(__dirname,'..');
+(async()=>{
+ const t=boot(DIR,{stored:stored57(),confirmFn:()=>true});
+ t.ev(`(()=>{const m=member();m.periodStart='2026-02-04';m.periodEnd='2026-08-04';m.planArchive=[];
+  m.plan=normPlan({periodStart:'2026-02-04',periodEnd:'2026-08-04',goals:[{id:'gA',long:'지난 기간 장기목표',short:'주 3회 샤워한다'}]});
+  m.evaluation=normEvaluation({goals:[{goalId:'gA',short:'주 3회 샤워한다',result:'- 달성함'}],overall:'▪ 개인위생·생활관리'});
+  const w=JSON.parse(JSON.stringify(m));w.plan=normPlan({goals:[{id:'gB',long:'다음 기간 장기목표',short:'월 1회'}]});
+  m.periodStart='2026-08-04';m.periodEnd='2027-02-04';commitAIDocuments(m,w,'plan');return 1})()`);
+ console.log('[1] 보관할 때 그 계획서의 평가기간을 함께 남김');
+ ok(t.ev("member().planArchive[0].periodStart")==='2026-02-04','보관본에 그 계획서의 평가기간(회원 기간을 먼저 바꿔도)',t.ev("JSON.stringify(member().planArchive[0]).slice(0,80)"));
+ ok(t.ev("member().plan.periodStart")==='2026-08-04','새로 쓴 계획서에 쓸 때의 평가기간');
+ ok(t.ev("JSON.parse(JSON.stringify(member())).planArchive[0].periodEnd")==='2026-08-04','저장 꼴에 남음');
+ console.log('[2] 목록에 날짜 대신 평가기간');
+ t.ev("state.view='plan';paint()");const opt=t.$('#archiveSel option')?.textContent||'';
+ ok(/평가기간 2026-02-04 ~ 2026-08-04/.test(opt),'이전 계획 목록에 평가기간',opt);
+ ok(t.ev("archiveLabel({savedAt:'2026-12-29T04:51:25Z'},0)")==='이전 계획 1 (보관 2026-12-29 04:51)','기간 없는 옛 보관본은 보관 날짜');
+ console.log('[3] 복원하면 평가기간도 돌아오고, 이전 계획 평가서는 다시 지금 계획서와 묶임');
+ ok(t.ev("member().evaluation.pastPlan===true"),'복원 전: 평가서는 이전 계획 평가');
+ t.click('[data-act="restore-plan"]');
+ ok(t.ev("member().plan.goals[0].long")==='지난 기간 장기목표','지난 계획서가 열림');
+ ok(t.ev("member().periodStart+'~'+member().periodEnd")==='2026-02-04~2026-08-04','회원 평가기간도 그 기간으로');
+ ok(t.ev("member().planArchive[0].plan.goals[0].long")==='다음 기간 장기목표'&&t.ev("member().planArchive[0].periodStart")==='2026-08-04','다음 기간 초안은 기간과 함께 보관');
+ ok(t.ev("!member().evaluation.pastPlan&&member().evaluation.goals[0].goalId==='gA'&&/달성함/.test(member().evaluation.goals[0].result)"),'평가서 내용 그대로, 지금 계획서와 연결');
+ ok(t.logs.some(l=>l[0]==='confirm'&&/회원 평가기간도 2026-02-04 ~ 2026-08-04/.test(l[1])),'확인 창에 기간이 바뀐다고 알림');
+ console.log('[4] 편집 줄에 지금 문서의 평가기간');
+ t.ev("state.view='plan';paint()");ok(/평가기간 2026-02-04 ~ 2026-08-04/.test(t.$('.doc-period')?.textContent||''),'재활계획서 편집 줄',t.$('.doc-period')?.textContent);
+ t.ev("member().evaluation.periodStart='2026-02-04';member().evaluation.periodEnd='2026-08-03';state.view='evaluation';paint()");ok(/평가기간 2026-02-04 ~ 2026-08-03/.test(t.$('.doc-period')?.textContent||''),'재활평가서 편집 줄(평가서 자기 기간)',t.$('.doc-period')?.textContent);
+ ok(t.errors.length===0,'오류 없음',t.errors);
+ done();
+})().catch(e=>{console.error(e);process.exitCode=1});
