@@ -7,9 +7,10 @@
     "test": "node tests/run-all.js"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=22"
   },
   "dependencies": {
+    "@vercel/blob": "3.0.1",
     "pdf-parse": "1.1.1"
   }
 }

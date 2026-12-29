@@ -75,6 +75,7 @@ function buildPage(html){
  h=h.replace(/<a class="btn small primary" href="\.\/"[^>]*>[\s\S]*?<\/a>\s*/,'');
  h=h.replace(/(href|src)="([^"?]+)\?v=[^"]*"/g,'$1="$2"');
  h=h.replace(/<link rel="stylesheet" href="fonts\/[^"]*">\s*/,'');
+ h=h.replace(/<script src="web-store\.js[^"]*"[^>]*><\/script>\s*/,''); // v3.31.0 Vercel 사이트 전용(직원 로그인 저장). Claude판은 claude-host.js store를 씀
  h=h.replace(/<\/head>/i,HOST_CSS+'\n</head>');
  h=h.replace(/<script src="hwp-paste\.js"/,'<script src="claude-host.js" defer></script>\n<script src="hwp-paste.js"');
  h=h.replace(/<script src=/g,'<script charset="utf-8" src='); // 스크립트 글자(한글)가 깨지지 않게

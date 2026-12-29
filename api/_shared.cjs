@@ -58,4 +58,4 @@ function allowRequest(bucket,identifier,max,windowMs){
 }
 // 이미 제한에 걸린 상태인지 확인만 한다(횟수는 늘리지 않음).
 function isLimited(bucket,identifier,max){const v=limiter.get(bucket+':'+identifier);return !!v&&Date.now()<v.until&&v.count>=max}
-module.exports={send,envStatus,timingEqual,postSameOrigin,jsonBody,sessionValid,sessionCookie,allowRequest,isLimited};
+module.exports={send,envStatus,timingEqual,postSameOrigin,jsonBody,sessionValid,sessionCookie,allowRequest,isLimited,isSecure};
