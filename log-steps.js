@@ -108,8 +108,8 @@ function evalFields(){
   list.push({key:`e${i}.blockStaff`,goal:i,label:`목표 ${i+1} 방해 요인(직원)`,ask:'직원 지원 쪽 방해 요인 1문장. 없으면 "해당사항 없음".',refs:r,tone:'fact'});
  });
  const all=facts().map(x=>x.no);
- list.push({key:'overall',label:'종합 평가',ask:'평가기간 전체를 2~3문장으로 종합.',refs:all,tone:'fact'});
- list.push({key:'eopinion',label:'의견',ask:'다음 기간 계획을 위한 의견 1~2문장. 앞으로 할 일은 "~한다".',refs:all,tone:'plan'});
+ list.push({key:'overall',label:'종합 평가',ask:'영역별로 정리. 이 기간 목표나 일지에 나온 영역만 "▪ 영역 이름" 줄로 쓰고, 그 아래 "- 달성 여부와 변화: ", "- 미흡한 점과 원인: " 두 줄(있었던 사실만). 기록 없는 영역은 쓰지 않음.',refs:all,tone:'fact'});
+ list.push({key:'eopinion',label:'의견',ask:'담당자 의견 및 특이사항. 글머리·번호 없이 3~5문장의 서술형 문단으로, 종합 평가에서 드러난 변화와 한계를 이어 받아 다음 기간에 유지하거나 바꿀 개입과 특이사항을 쓴다. 앞으로 할 일은 "~한다".',refs:all,tone:'plan'});
  return list;
 }
 // 칸 값 읽기·쓰기(계획서는 ms.plan, 목표 칸은 goals, 평가서는 ms.eval)
