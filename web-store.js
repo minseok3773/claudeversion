@@ -66,7 +66,7 @@ const quick=()=>on();
 function dialog(){
  let d=document.getElementById('webLoginDlg');if(!d){d=document.createElement('dialog');d.id='webLoginDlg';d.className='host-dlg web-login-dlg';document.body.appendChild(d)}
  d.innerHTML=`<form method="dialog" class="web-login-form"><h3 style="margin:0 0 8px">웹페이지 저장 (기관 공용)</h3>
- <p class="muted" style="margin:0 0 10px;font-size:13px">기관 접속 코드를 넣으면 기록이 웹페이지에 저장됩니다. 같은 코드로 들어온 직원은 모두 같은 기록을 봅니다. 공용 PC에서는 다 쓴 뒤 ‘나가기’를 누르세요.</p>
+ <p class="muted" style="margin:0 0 10px;font-size:13px">기관 접속 코드를 넣으면 기록이 웹페이지에 저장됩니다. 같은 코드로 들어온 직원은 모두 같은 기록을 봅니다. 공용 PC에서는 다 쓴 뒤 ‘백업·관리’ 화면의 ‘웹페이지 저장에서 나가기’를 누르세요.</p>
  <label class="field">기관 접속 코드<input id="wlCode" type="password" autocomplete="off" maxlength="256" required></label>
  <p id="wlMsg" role="alert" style="color:#b42318;min-height:1.2em;margin:6px 0"></p>
  <div class="toolbar"><span class="grow"></span><button type="button" class="btn" data-wl="cancel">닫기</button><button type="submit" class="btn primary" data-wl="ok">들어가기</button></div></form>`;
@@ -86,10 +86,11 @@ function paintBar(){
  if(!status||!status.configured){if(b)b.hidden=true;return}
  if(!b){b=document.createElement('button');b.type='button';b.id='webLoginBtn';b.className='btn small';pill.insertAdjacentElement('afterend',b);
   b.addEventListener('click',()=>{if(status&&status.loggedIn&&on())logout();else dialog()})}
- const inside=status.loggedIn&&on();b.hidden=false;b.textContent=inside?'웹페이지 저장 중 · 나가기':'웹페이지 저장 (기관 접속 코드)';
+ // 들어와 있을 때는 단추를 숨긴다(옆 표시가 ‘웹페이지에 저장됨’을 보여 줌). 나가기는 ‘백업·관리’ 화면에 있다.
+ const inside=status.loggedIn&&on();b.hidden=inside;b.textContent='웹페이지 저장 (기관 접속 코드)';
  b.title=inside?'기록이 기관 공용 웹페이지 저장소에 저장됩니다.':'기관 접속 코드로 들어오면 기록이 웹페이지에 저장됩니다.';
 }
 getStatus().then(paintBar);
 // Vercel Blob 무료 요금제는 쓰기(put)가 한 달 2,000번이라, 고친 뒤 1분 모아서 한 번에 저장한다(창을 닫거나 다른 탭으로 가면 바로 저장).
-window.RehabWebStore={available,load,save,clear,quick,shared:true,debounceMs:60000,where:'웹페이지(기관 공용)',label:'기관 공용 저장소',login:dialog};
+window.RehabWebStore={available,load,save,clear,quick,shared:true,debounceMs:60000,where:'웹페이지(기관 공용)',label:'기관 공용 저장소',login:dialog,logout,inside:()=>!!(status&&status.loggedIn&&on())};
 })();
