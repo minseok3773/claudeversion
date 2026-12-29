@@ -35,7 +35,7 @@ const until=async(f,ms=4000)=>{const t0=Date.now();while(Date.now()-t0<ms){if(f(
   ok(t.ev("member().label")==='회원 001','회원 이름도 그대로');
   t.ev("state.view='notes';paint()");const ta=t.$('textarea[data-bind$=".content"]');ok(!!ta,'상담내용 칸 있음');
   t.change(ta,'웹 저장 시험으로 고친 상담 내용');
-  ok(/저장 중/.test(pill(t)),'고치면 ‘웹페이지 저장 중…’',pill(t));
+  ok(/저장 (중|대기)/.test(pill(t)),'고치면 ‘웹페이지 저장 중/대기’',pill(t));
   ok(await until(()=>/웹페이지에 저장됨/.test(pill(t)),5000),'잠시 뒤 ‘웹페이지에 저장됨’',pill(t));
   const t2=boot(DIR,{host:host(F)});await until(()=>t2.ev('member().notes.length')===6);
   ok(t2.ev('member().notes').some(n=>n.content==='웹 저장 시험으로 고친 상담 내용'),'다시 열면 고친 내용이 있음');

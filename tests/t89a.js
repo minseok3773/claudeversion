@@ -54,7 +54,7 @@ const B=fakeBlob();handler.setBackend(B);
   ok([...B.m.keys()].some(k=>/m_mem-a/.test(k))&&B.m.has('rehab-shared/meta.json'),'회원 파일·공통 설정 파일 생김',[...B.m.keys()]);
   ok(!/"memberId"/.test(B.m.get('rehab-shared/meta.json').text),'지금 보는 회원 같은 개인 설정은 공용 파일에 안 넣음');
   ok(/웹페이지에 저장 \(기관 공용 저장소\)/.test(t.$('#autosave').parentElement.textContent),'체크 글');
-  t.ev("state.view='notes';paint()");t.change(t.$('textarea[data-bind$=".content"]'),'A 직원이 고친 내용');
+  t.ev("state.view='notes';paint()");t.change(t.$('textarea[data-bind$=".content"]'),'A 직원이 고친 내용');ok(/저장 대기 \(곧 저장\)/.test(pill(t))&&t.ev('WEB.debounceMs')===60000,'고친 뒤 1분 모아서 저장(무료 쓰기 횟수 아낌)',pill(t));t.flush();
   ok(await until(()=>/웹페이지에 저장됨/.test(pill(t))&&!t.ev('dirty'),6000),'고친 내용 저장됨');
   ok(t.errors.length===0,'오류 없음',t.errors)}
 
@@ -69,12 +69,12 @@ const B=fakeBlob();handler.setBackend(B);
 
  console.log('[4] 두 직원이 같은 회원을 동시에 고치면 나중 저장은 멈춤, 다른 회원은 서로 안 막음');
  {const ta=boot(DIR,{store:A.store,auth:A.auth,session:{rehab_web_on_v1:'1'}});await until(()=>ta.ev('webMode')&&ta.ev('state.members.length')===2,8000);
-  ta.ev("state.members.find(m=>m.id==='mem-a').notes[0].content='A가 먼저';persist()");await sleep(1700);await until(()=>/웹페이지에 저장됨/.test(pill(ta)));
-  tb.ev("state.members.find(m=>m.id==='mem-a').notes[0].content='B가 나중';persist()");
+  ta.ev("state.members.find(m=>m.id==='mem-a').notes[0].content='A가 먼저';persist();flushPersist()");await sleep(300);await until(()=>/웹페이지에 저장됨/.test(pill(ta)));
+  tb.ev("state.members.find(m=>m.id==='mem-a').notes[0].content='B가 나중';persist();flushPersist()");
   ok(await until(()=>/보류/.test(pill(tb)),6000),'B는 ‘저장 보류’',pill(tb));
   ok(/먼저 저장/.test(tb.$('#content').textContent),'먼저 저장했다는 안내');
   ok(/A가 먼저/.test(B.m.get('rehab-shared/m_mem-a.json').text),'A 내용이 남음');
-  ta.ev("state.members.find(m=>m.id==='mem-z').notes[0].content='A가 Z 회원 고침';persist()");
+  ta.ev("state.members.find(m=>m.id==='mem-z').notes[0].content='A가 Z 회원 고침';persist();flushPersist()");
   ok(await until(()=>/A가 Z 회원 고침/.test(B.m.get('rehab-shared/m_mem-z.json').text),6000),'다른 회원 저장은 됨')}
 
  console.log('[5] 새로 고침(같은 탭)은 다시 코드 없이 불러옴, 저장 끄기는 공용 자료를 지우지 않음');

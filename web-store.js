@@ -90,5 +90,6 @@ function paintBar(){
  b.title=inside?'기록이 기관 공용 웹페이지 저장소에 저장됩니다.':'기관 접속 코드로 들어오면 기록이 웹페이지에 저장됩니다.';
 }
 getStatus().then(paintBar);
-window.RehabWebStore={available,load,save,clear,quick,shared:true,where:'웹페이지(기관 공용)',label:'기관 공용 저장소',login:dialog};
+// Vercel Blob 무료 요금제는 쓰기(put)가 한 달 2,000번이라, 고친 뒤 1분 모아서 한 번에 저장한다(창을 닫거나 다른 탭으로 가면 바로 저장).
+window.RehabWebStore={available,load,save,clear,quick,shared:true,debounceMs:60000,where:'웹페이지(기관 공용)',label:'기관 공용 저장소',login:dialog};
 })();
